@@ -1,0 +1,96 @@
+x-common: &common
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  logging:
+    options: {max-size: 10m, max-file: "3"}
+  networks: [internal]
+x-api: &api
+  <<: *common
+  build: ./backend
+  image: calisthenics-api:1
+  env_file: .env
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.local
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  volumes: [media:/media-data, static:/static-data, pending:/pending]
+  networks: [internal, frontend]
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+services:
+  db:
+    <<: *common
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: community
+    volumes: [database:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, community]
+      interval: 4s
+      retries: 30
+  redis:
+    <<: *common
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    user: redis
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    command: [sh, -c, 'exec redis-server --requirepass "$$REDISCLI_AUTH" --appendonly yes']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 4s
+      retries: 20
+  migrate:
+    <<: *api
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    command: [sh, -ec, 'python manage.py migrate && python manage.py collectstatic --noinput && python manage.py seed']
+  backend:
+    <<: *api
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  worker:
+    <<: *api
+    command: [celery, -A, config, worker, -l, WARNING, -c, "2"]
+  scheduler:
+    <<: *api
+    command: [celery, -A, config, beat, -s, /tmp/beat]
+  antivirus:
+    <<: *common
+    profiles: [scan]
+    networks: [internal, frontend]
+    image: clamav/clamav:1.5.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+  proxy:
+    <<: *common
+    build: {context: ., dockerfile: proxy/Dockerfile}
+    networks: [frontend]
+    depends_on:
+      backend: {condition: service_healthy}
+    ports: ["127.0.0.1:8080:80"]
+    environment:
+      SITE: ":80"
+      CSP_HEADER: ${CSP_HEADER:-Content-Security-Policy}
+    volumes: [media:/media-data:ro, static:/static-data:ro, certificates:/data]
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:9090/health/]
+      interval: 10s
+      retries: 12
+  mailpit:
+    <<: *common
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports: ["127.0.0.1:8025:8025"]
+networks:
+  frontend: {}
+  internal: {internal: true}
+volumes:
+  database: {}
+  media: {}
+  pending: {}
+  static: {}
+  certificates: {}

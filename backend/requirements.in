@@ -1,0 +1,13 @@
+Django>=5.2,<5.3
+djangorestframework
+drf-spectacular
+django-axes
+argon2-cffi
+celery[redis]
+psycopg[binary]
+gunicorn
+pillow
+nh3
+pyotp
+cryptography
+requests

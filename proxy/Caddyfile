@@ -1,0 +1,44 @@
+http://127.0.0.1:9090 {
+ reverse_proxy backend:8000
+}
+{$SITE} {
+ header {
+  -Server
+  X-Content-Type-Options nosniff
+  X-Frame-Options DENY
+  Referrer-Policy strict-origin-when-cross-origin
+  Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  {$CSP_HEADER} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src https://www.instagram.com https://www.google.com; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+ }
+ encode zstd gzip
+ request_body {
+  max_size 105MB
+ }
+ handle /assets/* {
+  root * /srv
+  header Cache-Control "public, max-age=31536000, immutable"
+  file_server
+ }
+ handle_path /media/* {
+  root * /media-data
+  file_server
+ }
+ handle_path /static/* {
+  root * /static-data
+  file_server
+ }
+ handle /theme.js {
+  root * /srv
+  file_server
+ }
+ handle /api/* {
+  reverse_proxy backend:8000 {
+   header_up X-Real-IP {remote_host}
+  }
+ }
+ handle {
+  reverse_proxy backend:8000 {
+   header_up X-Real-IP {remote_host}
+  }
+ }
+}

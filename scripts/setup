@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+umask 077
+set -C
+while IFS= read -r line; do
+ case "$line" in
+ *local-only*) echo "${line%%=*}=$(openssl rand -hex 40)" ;;
+ *) echo "$line";;
+ esac
+done <.env.example >.env
