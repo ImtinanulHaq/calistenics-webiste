@@ -4,15 +4,27 @@ import socket
 import struct
 import subprocess
 import uuid
+from io import BytesIO
 from pathlib import Path
+from threading import Lock
 
 from celery import shared_task
 from django.conf import settings
+from django.core.files.base import ContentFile, File
+from django.core.files.storage import default_storage
 from django.db import transaction
 from PIL import Image, ImageOps
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import APIException, ValidationError
 
 from apps.core.models import Media
+from config.jobs import dispatch
+
+media_lock = Lock()
+
+
+class MediaFailure(APIException):
+    status_code = 503
+    default_detail = "Media processing failed. Check storage, file size and format."
 
 
 def scan(path):
@@ -42,15 +54,13 @@ def check(file, extension):
     else:
         try:
             with Image.open(file, formats=["JPEG", "PNG", "WEBP"]) as im:
-                if (
-                    im.format
-                    == {
-                        ".jpg": "JPEG",
-                        ".jpeg": "JPEG",
-                        ".png": "PNG",
-                        ".webp": "WEBP",
-                    }.get(extension)
-                    and im.width * im.height <= 24000000
+                if im.format == {
+                    ".jpg": "JPEG",
+                    ".jpeg": "JPEG",
+                    ".png": "PNG",
+                    ".webp": "WEBP",
+                }.get(extension) and im.width * im.height <= (
+                    8000000 if getattr(settings, "INLINE_JOBS", False) else 24000000
                 ):
                     im.verify()
                     return
@@ -66,7 +76,11 @@ def store_image(m, path):
         for field, width in [("file", 2000), ("small", 720)]:
             image.thumbnail((width, width), Image.Resampling.LANCZOS)
             name = uuid.uuid4().hex + ".webp"
-            image.save(Path(settings.MEDIA_ROOT) / name, quality=85)
+            if getattr(settings, "INLINE_JOBS", False) and m._state.adding and m.slot:
+                name = f"defaults/{m.slot}-{field}.webp"
+            buf = BytesIO()
+            image.save(buf, format="WEBP", quality=85)
+            name = default_storage.save(name, ContentFile(buf.getvalue()))
             setattr(m, field, name)
 
 
@@ -79,6 +93,10 @@ def upload(m, f):
         * 1000000
     ):
         raise ValidationError("File too large.")
+    if getattr(settings, "INLINE_JOBS", False) and f.size > (
+        25000000 if video else 6000000
+    ):
+        raise ValidationError("Maximum 6 MB per image or 25 MB per video.")
     if video and (
         m.category != "gallery"
         or not m.description
@@ -93,12 +111,19 @@ def upload(m, f):
             out.write(chunk)
     m.status = "processing"
     m.save()
-    transaction.on_commit(lambda: process.delay(str(m.pk), str(path)))
+    if getattr(settings, "INLINE_JOBS", False):
+        with media_lock:
+            dispatch(process, str(m.pk), str(path))
+        m.refresh_from_db()
+    else:
+        transaction.on_commit(lambda: dispatch(process, str(m.pk), str(path)))
 
 
 @shared_task
 def process(pk, filename):
     path = Path(filename)
+    output = None
+    inline = getattr(settings, "INLINE_JOBS", False)
     try:
         scan(path)
         m = Media.objects.get(pk=pk)
@@ -119,11 +144,18 @@ def process(pk, filename):
                 )
             )
             if not any(
-                t["codec_type"] == "video" and t["width"] * t["height"] <= 8294400
-                for t in info["streams"]
+                t["codec_type"] == "video"
+                and t["width"] * t["height"] <= (2073600 if inline else 8294400)
+                for t in [
+                    next(
+                        (s for s in info["streams"] if s["codec_type"] == "video"),
+                        {"codec_type": "none"},
+                    )
+                ]
             ):
                 raise ValueError
             name = uuid.uuid4().hex + ".mp4"
+            output = path.with_name(name)
             subprocess.run(
                 [
                     "ffmpeg",
@@ -144,12 +176,15 @@ def process(pk, filename):
                     "aac",
                     "-movflags",
                     "+faststart",
-                    str(Path(settings.MEDIA_ROOT) / name),
+                    str(output),
                 ],
-                timeout=600,
+                timeout=22 if inline else 600,
                 check=True,
             )
-            m.file = name
+            if inline and output.stat().st_size > 25000000:
+                raise ValueError
+            with output.open("rb") as stream:
+                m.file = default_storage.save(name, File(stream))
             m.small = ""
         else:
             store_image(m, path)
@@ -157,8 +192,14 @@ def process(pk, filename):
         m.save(update_fields=["file", "small", "status"])
         for name in old:
             if name:
-                (Path(settings.MEDIA_ROOT) / name).unlink(missing_ok=True)
+                transaction.on_commit(
+                    lambda key=name: default_storage.delete(key), robust=True
+                )
     except Exception:
+        if inline:
+            raise MediaFailure() from None
         Media.objects.filter(pk=pk).update(status="failed")
     finally:
         path.unlink(missing_ok=True)
+        if output:
+            output.unlink(missing_ok=True)

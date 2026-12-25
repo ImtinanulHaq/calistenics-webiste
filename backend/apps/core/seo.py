@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urljoin
 
 import requests
 from django.conf import settings
@@ -138,7 +139,7 @@ def index(r, route=""):
         "description": desc,
         "url": url,
         "type": "website",
-        "image": base + image.file.url if image and image.file else "",
+        "image": urljoin(base, image.file.url) if image and image.file else "",
         "card": "summary_large_image",
     }.items():
         meta += f'<meta property="og:{k}" content="{escape(v)}"><meta name="twitter:{k}" content="{escape(v)}">'

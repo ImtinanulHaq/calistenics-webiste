@@ -18,6 +18,7 @@ from apps.accounts.models import Audit, User
 from apps.accounts.security import audit, ip, limit, password
 from apps.accounts.tasks import deliver
 from apps.media_library.service import upload
+from config.jobs import dispatch
 
 from .models import KINDS, Application, Entry, Media, Message, Registration, brand, live
 from .routes import ERROR_PAGES, PRIVATE
@@ -136,8 +137,11 @@ def me(r, action=None, id=None):
         s = Join(data=r.data, context={"user": u})
         s.is_valid(raise_exception=True)
         s.save(user=u)
-        deliver.delay(
-            u.email, "Application received", "Your application is pending review."
+        dispatch(
+            deliver,
+            u.email,
+            "Application received",
+            "Your application is pending review.",
         )
         return Response(s.data, 201)
     if r.method == "PATCH":
@@ -266,6 +270,13 @@ def change(r, section, id):
         if r.method == "DELETE" and m:
             if m.entries.exists() or m.additional.exists() or m.status == "processing":
                 raise ValidationError("Remove references or wait for processing.")
+            from django.core.files.storage import default_storage
+
+            for key in [m.file.name, m.small.name]:
+                if key:
+                    transaction.on_commit(
+                        lambda path=key: default_storage.delete(path), robust=True
+                    )
             m.delete()
             transaction.on_commit(
                 lambda: [f.delete(save=False) for f in [m.file, m.small] if f]

@@ -11,6 +11,8 @@ from django.utils.timezone import now
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, Throttled, ValidationError
 
+from config.jobs import dispatch
+
 from .models import Challenge, User
 from .security import audit, cipher, digest, ip, limit, password
 from .tasks import deliver
@@ -39,7 +41,7 @@ def start(r, purpose, email, payload):
         Challenge.objects.filter(email=email, purpose=purpose).delete()
         c = Challenge.objects.create(email=email, purpose=purpose, payload=payload)
         r.session["pending"] = str(c.pk)
-        transaction.on_commit(lambda: deliver.delay(challenge=str(c.pk)))
+        transaction.on_commit(lambda: dispatch(deliver, challenge=str(c.pk)))
     audit(r, "requested " + purpose)
     return {"next": "verify-otp", "purpose": purpose}
 
@@ -104,8 +106,8 @@ def attempt(r, data, action):
             c.delete()
             if c.purpose == "reset":
                 transaction.on_commit(
-                    lambda: deliver.delay(
-                        u.email, "Password reset", "Your password was reset."
+                    lambda: dispatch(
+                        deliver, u.email, "Password reset", "Your password was reset."
                     )
                 )
                 logout(r)
@@ -148,8 +150,8 @@ def attempt(r, data, action):
             r.user.revoke("email")
             update_session_auth_hash(r, r.user)
             transaction.on_commit(
-                lambda: deliver.delay(
-                    old, "Address changed", "Your account email was changed."
+                lambda: dispatch(
+                    deliver, old, "Address changed", "Your account email was changed."
                 )
             )
             return {"next": "account"}
@@ -192,7 +194,8 @@ def auth(r, action):
                 for address in User.objects.filter(role="owner").values_list(
                     "email", flat=True
                 ):
-                    deliver.delay(
+                    dispatch(
+                        deliver,
                         address,
                         "Security notice",
                         "Repeated sign-in failures recorded.",

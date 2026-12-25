@@ -1,0 +1,2 @@
+whitenoise
+django-storages[s3]

@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: faisalabad-calisthenics
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: BRAND_NAME
+        value: Faisalabad Calisthenics
+      - key: BRAND_LOCATION
+        value: Faisalabad, Pakistan
+      - key: BRAND_TAGLINE
+        value: Calisthenics and street workout
+      - key: S3_REGION
+        value: ap-southeast-1
+      - key: SENDER_NAME
+        value: Faisalabad Calisthenics
+      - key: DJANGO_SECRET_KEY
+        sync: false
+      - key: OTP_PEPPER
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_PROJECT_REF
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: FROM_EMAIL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false

@@ -4,6 +4,7 @@ from django.utils.timezone import now
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.accounts.tasks import deliver
+from config.jobs import dispatch
 
 from .models import Application, Entry, Registration, live
 from .serializers import Join
@@ -51,8 +52,11 @@ def review(obj, status):
     obj.status = status
     obj.save()
     transaction.on_commit(
-        lambda: deliver.delay(
-            obj.user.email, "Membership update", "Application status is " + status + "."
+        lambda: dispatch(
+            deliver,
+            obj.user.email,
+            "Membership update",
+            "Application status is " + status + ".",
         )
     )
 

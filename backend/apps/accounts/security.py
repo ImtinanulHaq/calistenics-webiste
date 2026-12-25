@@ -22,6 +22,10 @@ from .models import Audit
 
 
 def ip(request):
+    if getattr(settings, "RENDER_PUBLIC", False):
+        from config.edge import client_ip
+
+        return client_ip(request)
     return request.META.get(
         "HTTP_X_REAL_IP", request.META.get("REMOTE_ADDR", "127.0.0.1")
     )
@@ -98,9 +102,30 @@ def cipher():
     )
 
 
+def counter(key, seconds):
+    # A separate autocommit connection keeps limits even after validation rollback.
+    from django.db import connections
+
+    with connections["limits"].cursor() as cur:
+        cur.execute(
+            """INSERT INTO request_limits AS t (id,hits,expires)
+            VALUES (%s,1,now()+%s * interval '1 second')
+            ON CONFLICT (id) DO UPDATE SET
+            hits=CASE WHEN t.expires<=now() THEN 1 ELSE t.hits+1 END,
+            expires=CASE WHEN t.expires<=now() THEN excluded.expires ELSE t.expires END
+            RETURNING hits""",
+            [key, seconds],
+        )
+        return cur.fetchone()[0]
+
+
 def limit(key, n, seconds):
     key = digest(key)
     try:
+        if getattr(settings, "RENDER_PUBLIC", False):
+            if counter(key, seconds) > n:
+                raise Throttled(seconds)
+            return
         if not cache.add(key, 1, seconds) and cache.incr(key) > n:
             raise Throttled(seconds)
     except Throttled:

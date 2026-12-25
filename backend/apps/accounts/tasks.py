@@ -3,6 +3,7 @@ import secrets
 from datetime import timedelta
 
 from celery import shared_task
+from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.core.mail import EmailMultiAlternatives
 from django.utils.html import format_html
@@ -63,6 +64,8 @@ def deliver(self, address="", subject="", body="", challenge=None):
         send(address, subject, body)
     except Exception:
         logging.error("Mail delivery failed")
+        if getattr(settings, "INLINE_JOBS", False):
+            return
         raise self.retry(
             exc=RuntimeError("Delivery failed"),
             countdown=20 * (self.request.retries + 1),

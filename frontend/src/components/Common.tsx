@@ -5,7 +5,7 @@ import type { Asset, Item } from '../types'
 import { useSite } from '../services/api'
 export function Photo({ asset, hero = false }: { asset?: Asset; hero?: boolean }) {
   if (!asset?.file) return null
-  if (asset.file.endsWith('.mp4'))
+  if (asset.file.split('?')[0].endsWith('.mp4'))
     return (
       <figure>
         <video controls preload="metadata" src={asset.file} />

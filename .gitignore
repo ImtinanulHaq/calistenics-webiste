@@ -12,3 +12,12 @@ media/
 *.log
 backups/
 *.whl
+*.pem
+*.key
+*.age
+*.dump
+*.sql*
+*.bak
+*.p12
+uploads/
+secrets/
