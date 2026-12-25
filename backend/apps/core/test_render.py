@@ -29,6 +29,7 @@ def test_health_no_database():
     assert response.status_code == 200
 
 
+@pytest.mark.django_db
 def test_notification_after_response(settings):
     settings.INLINE_JOBS = True
 

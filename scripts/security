@@ -6,6 +6,7 @@ check() {
  "$@" || status=1
 }
 check backend/.venv/bin/pip-audit --disable-pip --no-deps -r backend/requirements.txt --ignore-vuln CVE-2026-137940
+check backend/.venv/bin/pip-audit --disable-pip --no-deps -r backend/render.txt
 check backend/.venv/bin/bandit -q -r backend/apps backend/config -x '*/test*.py,*/migrations/*' -ll
 check npm --prefix frontend audit --audit-level=high
 check npm --prefix frontend run lint
@@ -17,13 +18,20 @@ scan(){
  docker run --rm --memory 640m --security-opt no-new-privileges -v "$root:/src:ro" -w /src "$@"
 }
 check scan ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /src --redact --no-banner
+check docker run --rm --memory 640m -v "$PWD/.git:/repo/.git:ro" -w /repo -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --log-opts=--all --redact --no-banner
 check scan ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 scan source -L frontend/package-lock.json
-check scan hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569 hadolint --failure-threshold error backend/Dockerfile proxy/Dockerfile
+check scan hadolint/hadolint:v2.17.0@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569 hadolint --failure-threshold error Dockerfile backend/Dockerfile proxy/Dockerfile
 check scan semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 scan --metrics=off --config=p/django --config=p/react --severity=ERROR --error --jobs 1 --exclude=.venv --exclude=node_modules backend/apps frontend/src
 check scan aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs --scanners vuln,misconfig,secret --skip-dirs backend/.venv --skip-dirs frontend/node_modules --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
-for name in backend proxy; do
+check docker build -t fitness-render .
+for name in backend proxy render; do
  tmp=$(mktemp -d)
- docker save "$(docker compose images -q "$name" | head -n1)" -o "$tmp/image.tar"
+ if [ "$name" = render ]; then
+   image=fitness-render
+ else
+   image=$(docker compose images -q "$name" | head -n1)
+ fi
+ docker save "$image" -o "$tmp/image.tar"
  check docker run --rm --memory 640m -v "$tmp:/scan:ro" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --input /scan/image.tar --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
  unlink "$tmp/image.tar"
  rmdir "$tmp"

@@ -46,6 +46,7 @@ DELETE FROM accounts_challenge WHERE created < now() - interval '10 minutes';
 DELETE FROM django_session WHERE expire_date <= now();
 DELETE FROM request_limits WHERE expires <= now();
 DELETE FROM fitness_cache WHERE expires <= now();
+DELETE FROM axes_accessattemptexpiration WHERE access_attempt_id IN (SELECT id FROM axes_accessattempt WHERE attempt_time < now() - interval '1 day');
 DELETE FROM axes_accessattempt WHERE attempt_time < now() - interval '1 day';
 COMMIT;
 SQL

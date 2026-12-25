@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cmd=${1:-}
+archive=${2:-media.tar.age}
+envfile=.env.render
+case "$cmd" in
+  backup) [[ ! -e "$archive" && ! -e "$archive.part" ]] ;;
+  restore) envfile=.env.restore; [[ -f "$archive" ]] ;;
+  *) echo 'Use scripts/storage backup FILE or scripts/storage restore FILE'; exit 1 ;;
+esac
+docker build -q -t fitness-render . >/dev/null
+storage() {
+  docker run --rm -i --env-file "$envfile" -v "$PWD/scripts/storage.py:/app/storage_job.py:ro" fitness-render python storage_job.py "$cmd"
+}
+if [[ "$cmd" = backup ]]; then
+  storage | age -r "$(cat secrets/recipient)" -o "$archive.part"
+  mv "$archive.part" "$archive"
+else
+  age -d -i secrets/backup.key "$archive" | storage
+fi
