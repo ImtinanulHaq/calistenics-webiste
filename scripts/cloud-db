@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Use the same PostgreSQL client in CI and on developer machines.
+set -euo pipefail
+umask 077
+image=postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+pg() {
+  python3 -c '
+import os, sys
+from urllib.parse import urlsplit, unquote
+u=urlsplit(os.environ.pop("DATABASE_URL"))
+if not u.hostname or not u.password or not u.username or u.port!=5432 or not u.path.strip("/") or u.query or u.fragment:
+    sys.exit("Use a Session pooler URI on port 5432 without query parameters.")
+opts=dict(PGHOST=u.hostname, PGUSER=unquote(u.username), PGPASSWORD=unquote(u.password), PGDATABASE=unquote(u.path[1:]), PGPORT="5432", PGSSLMODE="require", PGCONNECT_TIMEOUT="10")
+os.environ.update(opts)
+args=["docker","run","--rm","-i"]
+if os.getenv("PGNETWORK"):
+    args.extend(["--network",os.environ["PGNETWORK"]])
+for name in opts:
+    args.extend(["-e",name])
+args.extend(sys.argv[1:])
+if "pg_restore" in args:
+    args.extend(["-d",opts["PGDATABASE"]])
+os.execvp("docker",args)
+' "$image" "$@"
+}
+case "${1:-}" in
+  backup)
+    if [[ -z "${DATABASE_URL:-}" ]]; then
+      read -rsp 'Session pooler URL: ' DATABASE_URL
+      export DATABASE_URL
+    fi
+    [[ "$DATABASE_URL" != *sslmode=* ]] || { echo "Remove sslmode parameters. TLS is enforced here."; exit 1; }
+    recipient=${AGE_RECIPIENT:-$(cat secrets/recipient)}
+    target=${2:-fitness.dump.age}
+    [[ ! -e "$target" && ! -e "$target.part" ]]
+    pg pg_dump --format=custom --no-owner --no-privileges --schema=fitness | age -r "$recipient" -o "$target.part"
+    mv "$target.part" "$target"
+    ;;
+  cleanup)
+    [[ "$DATABASE_URL" != *sslmode=* ]]
+    pg psql -X -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SET LOCAL search_path TO fitness;
+-- Unverified registrations exist only as Challenge rows.
+DELETE FROM accounts_challenge WHERE created < now() - interval '10 minutes';
+DELETE FROM django_session WHERE expire_date <= now();
+DELETE FROM request_limits WHERE expires <= now();
+DELETE FROM fitness_cache WHERE expires <= now();
+DELETE FROM axes_accessattempt WHERE attempt_time < now() - interval '1 day';
+COMMIT;
+SQL
+    ;;
+  restore)
+    # Require a new, empty destination. Never drop or replace existing tables.
+    read -rsp 'NEW empty project Session pooler URL: ' DATABASE_URL
+    export DATABASE_URL
+    [[ "$DATABASE_URL" != *sslmode=* ]]
+    [[ $(pg psql -XAtc "SELECT count(*) FROM pg_namespace WHERE nspname='fitness'") == 0 ]]
+    age -d -i "${AGE_IDENTITY:-secrets/backup.key}" "$2" | pg pg_restore --single-transaction --no-owner --no-privileges --exit-on-error
+    pg psql -XAtc 'SELECT count(*) FROM fitness.core_entry'
+    ;;
+  *) echo 'Use backup, cleanup or restore FILE.' >&2; exit 1 ;;
+esac

@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Read zero rows and distinguish denied access from a network failure."""
+
+import getpass
+import json
+import re
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+ref = input("Project reference: ").strip()
+if not re.fullmatch("[a-z0-9]+", ref):
+    raise SystemExit("Invalid project reference.")
+key = getpass.getpass("Publishable key (sb_publishable_...): ").strip()
+if not key.startswith("sb_publishable_"):
+    raise SystemExit("Use the project publishable key.")
+for schema in ("public", "fitness"):
+    for table in (
+        "accounts_user",
+        "accounts_challenge",
+        "django_session",
+        "core_entry",
+    ):
+        url = f"https://{ref}.supabase.co/rest/v1/{table}?select=*&limit=0"
+        try:
+            with urlopen(
+                Request(url, headers={"apikey": key, "Accept-Profile": schema}),
+                timeout=12,
+            ):
+                raise SystemExit(
+                    f"STOP: {schema}.{table} endpoint is reachable. Disable Data API."
+                )
+        except HTTPError as exc:
+            body = exc.read()
+            try:
+                code = json.loads(body).get("code")
+            except ValueError:
+                code = None
+            if (
+                code not in ("PGRST106", "PGRST205", "42501", "42P01")
+                and b"disabled" not in body.lower()
+            ):
+                raise SystemExit(
+                    f"HTTP {exc.code} inconclusive. Check project status, key and Data API settings."
+                )
+            print(schema, table, "denied or unexposed", exc.code)

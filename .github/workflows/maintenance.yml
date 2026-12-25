@@ -1,0 +1,34 @@
+name: Daily encrypted database backup
+on:
+  schedule:
+    - cron: "17 21 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: daily-fitness-backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y age
+      - name: Encrypt database before upload
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+        run: |
+          test -n "$DATABASE_URL" && test -n "$AGE_RECIPIENT" || exit 1
+          scripts/cloud-db backup
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fitness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: fitness.dump.age
+          if-no-files-found: error
+          retention-days: 7
+      - name: Purge expired registrations, OTPs and sessions
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: scripts/cloud-db cleanup

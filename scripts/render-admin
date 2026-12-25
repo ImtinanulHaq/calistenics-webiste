@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+ create_owner|send_test_email|check) ;;
+ *) echo 'Use scripts/render-admin create_owner, send_test_email or check.' >&2; exit 1 ;;
+esac
+docker build -t fitness-render .
+exec docker run --rm -it --env-file .env.render fitness-render python manage.py "$1"
