@@ -1,3 +1,4 @@
+import { PageCopy } from '../components/PageCopy'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -235,10 +236,12 @@ export default function Member({ page }: { page: string }) {
       </ButtonLink>
     </div>
   )
+  const story = items.find((i) => i.kind === 'pages' && i.slug === page)
   if (account)
     return (
       <section className="wrap page">
-        <h1>My account</h1>
+        <h1>{story?.title || 'My account'}</h1>
+        <PageCopy page={story} image />
         {!user ? (
           signIn
         ) : (
@@ -349,13 +352,13 @@ export default function Member({ page }: { page: string }) {
         )}
       </section>
     )
-  const story = items.find((i) => i.kind === 'pages' && i.slug === page)
+
   return (
     <section className="wrap page split">
       <div>
         <div className="eyebrow">{site.location}</div>
         <h1>{story?.title || labels[page]}</h1>
-        <p>{story?.body}</p>
+        <PageCopy page={story} image={contact || verify} />
         {join && (
           <p>
             Membership is separate from your account. Verify your email, then submit the

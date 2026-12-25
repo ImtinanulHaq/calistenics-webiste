@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { PageCopy } from '../components/PageCopy'
+import { useContext, lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Routes, Route, useLocation, Link } from 'react-router-dom'
 import { Nav, Footer } from '../layouts/Nav'
@@ -7,10 +8,12 @@ import { Context, loadSite } from '../services/api'
 const Public = lazy(() => import('../pages/Public'))
 const Member = lazy(() => import('../pages/Member'))
 const Admin = lazy(() => import('../pages/Admin'))
-export function ErrorPage({ message }: { message: string }) {
+export function ErrorPage({ message, code }: { message: string; code?: string }) {
+  const page = useContext(Context)?.items.find((i) => i.kind === 'pages' && i.slug === code)
   return (
     <section className="wrap page">
-      <h1>{message}</h1>
+      <h1>{page?.title || message}</h1>
+      <PageCopy page={page} image />
       <Link className="action" to="/">
         Back home
       </Link>{' '}
@@ -26,11 +29,12 @@ export default function App() {
   useEffect(() => {
     if (data) {
       const [kind, slug] = pathname.slice(1).split('/')
-      const item = data.items.find(
-        (i) => (i.kind === kind && i.slug === slug) || (i.kind === 'pages' && i.slug === kind),
+      const item = data.items.find((i) =>
+        slug ? i.kind === kind && i.slug === slug : i.kind === 'pages' && i.slug === kind,
       )
+      const seo = data.items.find((i) => i.kind === 'seo' && i.slug === (kind || 'home'))
       document.title =
-        (item?.title || kind.replaceAll('-', ' ') || data.tagline) + ' | ' + data.name
+        (seo?.title || item?.title || kind.replaceAll('-', ' ') || data.tagline) + ' | ' + data.name
     }
   }, [pathname, data])
   if (isLoading)
@@ -57,7 +61,7 @@ export default function App() {
                 data.user && data.user.role !== 'member' ? (
                   <Admin />
                 ) : (
-                  <ErrorPage message="403 · Staff access only" />
+                  <ErrorPage code="403" message="403 · Staff access only" />
                 )
               }
             />

@@ -235,3 +235,50 @@ def test_upload_boundary(monkeypatch):
         upload(Media(), SimpleUploadedFile("image.jpg", b"wrong"))
     with pytest.raises(ValidationError, match="gallery"):
         upload(Media(category="other"), SimpleUploadedFile("image.mp4", b"wrong"))
+
+
+def test_page_editor(settings, tmp_path):
+    from .routes import BUILT_IN
+
+    settings.MEDIA_ROOT = tmp_path
+
+    # A seeded record needs the same file type as the worker's processed output.
+    def processed(asset, source):
+        asset.file = "test.webp"
+
+    with patch("apps.core.seed.store_image", side_effect=processed):
+        seed()
+    owner = client("owner")
+    editor = client("editor")
+    visitor = client("visitor")
+    base = "/api/v1/admin/pages/"
+    rows = owner.get(base).json()
+    assert BUILT_IN.issubset({row["slug"] for row in rows})
+    for row in rows:
+        path = base + row["id"] + "/"
+        data = {"title": "Updated " + row["slug"], "body": "Visible introduction"}
+        assert owner.patch(path, data, format="json").status_code == 200
+        assert (
+            visitor.get("/api/v1/content/pages/" + row["slug"] + "/").json()["title"]
+            == data["title"]
+        )
+        if row["slug"] == "login":
+            assert editor.patch(path, data, format="json").status_code == 403
+            assert (
+                owner.patch(path, {"slug": "other"}, format="json").status_code == 400
+            )
+    with patch("apps.core.seed.store_image"):
+        seed()
+    assert Entry.objects.filter(
+        kind="pages", title__startswith="Updated "
+    ).count() == len(rows)
+    extra = owner.post(
+        base, {"title": "Our mission", "published": True}, format="json"
+    ).json()
+    with patch("apps.core.seo.requests.get") as http:
+        http.return_value.text = "<head></head>"
+        assert visitor.get("/our-mission").status_code == 200
+        assert b"/our-mission" in visitor.get("/sitemap.xml").content
+        owner.patch(base + extra["id"] + "/", {"published": False}, format="json")
+        assert visitor.get("/our-mission").status_code == 404
+        assert b"/our-mission" not in visitor.get("/sitemap.xml").content

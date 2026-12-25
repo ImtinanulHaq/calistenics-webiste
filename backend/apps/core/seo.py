@@ -7,40 +7,8 @@ from django.middleware.csrf import get_token
 from django.utils.html import escape, json_script
 
 from .models import brand, live
+from .routes import BUILT_IN, DETAIL, PRIVATE, PUBLIC
 from .views import profile, public_bundle, public_people, public_settings
-
-PUBLIC = [
-    "about",
-    "calisthenics",
-    "community",
-    "athletes",
-    "programs",
-    "skills",
-    "events",
-    "gallery",
-    "reels",
-    "shop",
-    "join",
-    "locations",
-    "faq",
-    "contact",
-    "privacy",
-    "terms",
-    "guidelines",
-]
-PRIVATE = [
-    "login",
-    "signup",
-    "forgot-password",
-    "reset-password",
-    "verify-otp",
-    "account",
-    "admin",
-    "offline",
-    "403",
-    "500",
-]
-DETAIL = ["programs", "skills", "events", "shop"]
 
 
 def origin(r):
@@ -62,6 +30,12 @@ def sitemap(r):
     pages = (
         [""]
         + PUBLIC
+        + list(
+            live()
+            .filter(kind="pages")
+            .exclude(slug__in=BUILT_IN)
+            .values_list("slug", flat=True)
+        )
         + [f"{x.kind}/{x.slug}" for x in live().filter(kind__in=DETAIL)]
         + ["athletes/" + str(u["id"]) for u in public_people()]
     )
@@ -79,7 +53,9 @@ def index(r, route=""):
     key = parts[0]
     item = live().filter(kind="pages", slug=key).first()
     title = key.replace("-", " ").title()
-    valid = path in [""] + PUBLIC + PRIVATE
+    valid = path in [""] + PUBLIC + PRIVATE or (
+        len(parts) == 1 and bool(item) and key != "404"
+    )
     if len(parts) == 2 and key in DETAIL:
         item = live().filter(kind=key, slug=parts[1]).first()
         valid = bool(item)
@@ -88,6 +64,9 @@ def index(r, route=""):
         valid = bool(person)
         if person:
             title = person["name"]
+    if not valid:
+        item = live().filter(kind="pages", slug="404").first()
+        title = "Page not found"
     b = brand()
     base = origin(r)
     url = base + "/" + path

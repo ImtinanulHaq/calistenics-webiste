@@ -1,3 +1,4 @@
+import { PageCopy } from '../components/PageCopy'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useSite, api } from '../services/api'
@@ -57,11 +58,12 @@ export default function Public() {
       (!category || i.category === category) &&
       (i.title + ' ' + i.body).toLowerCase().includes(search.toLowerCase()),
   )
-  const error = <ErrorPage message="404 · Page not found" />
+  const error = <ErrorPage code="404" message="404 · Page not found" />
   if (extra !== undefined) return error
   if (['offline', '403', '500'].includes(kind))
     return (
       <ErrorPage
+        code={kind}
         message={
           kind === 'offline'
             ? 'You are offline'
@@ -138,22 +140,7 @@ export default function Public() {
         <div>
           <div className="eyebrow">{kind}</div>
           <h1>{title}</h1>
-          {page &&
-            (!rows.length ||
-              !['events', 'locations', 'reels', 'activities', 'athletes'].includes(kind)) && (
-              <p>{page.body}</p>
-            )}
-          {page?.details.split('\n\n').map((block, i) => {
-            const [heading, ...body] = block.split('\n')
-            return body.length ? (
-              <div key={i}>
-                <h3>{heading}</h3>
-                <p>{body.join(' ')}</p>
-              </div>
-            ) : (
-              <p key={i}>{heading}</p>
-            )
-          })}
+          <PageCopy page={page} />
         </div>
         {page?.image_data && (
           <div className="storyPhoto">

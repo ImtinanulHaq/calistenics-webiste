@@ -1,3 +1,4 @@
+import { PageCopy } from '../components/PageCopy'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -76,6 +77,7 @@ function Editor({
 }) {
   const query = useQueryClient(),
     { items } = useSite()
+  const [saving, setSaving] = useState(false)
   const [error, fail] = useState(''),
     [progress, update] = useState(0),
     [dirty, setDirty] = useState(false)
@@ -85,7 +87,12 @@ function Editor({
   type Data = Record<string, string | number | boolean | null | string[]>
   const media = section === 'media',
     staff = section === 'staff'
-  const { data: assets = [] } = useQuery({
+  const {
+    data: assets = [],
+    isLoading: loadingAssets,
+    error: assetError,
+    refetch: reloadAssets,
+  } = useQuery({
     queryKey: ['admin', 'media'],
     queryFn: () => api<(Asset & { status: string })[]>('admin/media'),
     enabled: !media && !staff,
@@ -98,6 +105,7 @@ function Editor({
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
   function cancel() {
+    if (saving) return
     if (!dirty || confirm('Discard unsaved changes?')) close()
   }
   function value(k: string) {
@@ -128,6 +136,8 @@ function Editor({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (saving || loadingAssets || assetError) return
+    setSaving(true)
     fail('')
     const form = new FormData(e.currentTarget)
     const path = 'admin/' + section + (row.id ? '/' + row.id : '')
@@ -162,8 +172,12 @@ function Editor({
       close(true)
     } catch (e) {
       fail((e as Error).message)
+      update(0)
+    } finally {
+      setSaving(false)
     }
   }
+  const isPage = section === 'pages'
   const labels = section === 'homepage' && row.slug === 'hero'
   return (
     <Modal close={cancel} label="Edit record">
@@ -215,24 +229,32 @@ function Editor({
         ) : (
           <>
             {input('title', 'Title', 'text', true)}
-            {input('slug', 'Slug · use the public route name for pages')}
-            {input('body', fields[section] || 'Description', 'textarea')}
-            {input(
-              'category',
-              labels
-                ? 'Secondary destination'
-                : section === 'locations'
-                  ? 'Place query or coordinates'
-                  : 'Category or level',
+            {isPage && row.id ? (
+              <p>Page address · /{row.slug}</p>
+            ) : (
+              input('slug', 'Slug · use lowercase letters and hyphens')
             )}
-            {input(
-              'steps',
-              labels
-                ? 'Secondary button'
-                : section === 'locations'
-                  ? 'Schedule'
-                  : 'Steps or plan · one per line',
-              'textarea',
+            {input('body', fields[section] || 'Description', 'textarea')}
+            {!isPage && (
+              <>
+                {input(
+                  'category',
+                  labels
+                    ? 'Secondary destination'
+                    : section === 'locations'
+                      ? 'Place query or coordinates'
+                      : 'Category or level',
+                )}
+                {input(
+                  'steps',
+                  labels
+                    ? 'Secondary button'
+                    : section === 'locations'
+                      ? 'Schedule'
+                      : 'Steps or plan · one per line',
+                  'textarea',
+                )}
+              </>
             )}
             {input(
               'details',
@@ -240,10 +262,12 @@ function Editor({
                 ? 'Primary button'
                 : section === 'skills'
                   ? 'Common mistakes'
-                  : 'Details or badge',
+                  : isPage
+                    ? 'Page content · separate sections with a blank line'
+                    : 'Details or badge',
               'textarea',
             )}
-            {section === 'reels' ? (
+            {isPage ? null : section === 'reels' ? (
               <label>
                 Instagram Reel URL
                 <input
@@ -327,8 +351,12 @@ function Editor({
                 ))}
               </select>
             </label>
-            {check('featured', 'Featured')}
-            {check('sample', 'Sample')}
+            {!isPage && (
+              <>
+                {check('featured', 'Featured')}
+                {check('sample', 'Sample')}
+              </>
+            )}
             {check('published', 'Published')}
             <button id="preview" className="action">
               Preview
@@ -344,9 +372,19 @@ function Editor({
             )}
           </>
         )}
+        {assetError && (
+          <p role="alert">
+            Media could not load.{' '}
+            <button type="button" onClick={() => reloadAssets()}>
+              Retry media
+            </button>
+          </p>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="buttons">
-          <button className="btn">Save</button>
+          <button disabled={saving || loadingAssets || !!assetError} className="btn">
+            {saving ? 'Saving…' : 'Save'}
+          </button>
           <button type="button" className="action" onClick={cancel}>
             Cancel
           </button>
@@ -367,7 +405,12 @@ export default function Admin() {
     [sort, order] = useState(false),
     [message, say] = useState(''),
     [error, fail] = useState('')
-  const { data, isLoading, isError } = useQuery({
+  const {
+    data,
+    isLoading,
+    error: loadError,
+    refetch,
+  } = useQuery({
     queryKey: ['admin', section],
     queryFn: () => api<Row[] | Overview>('admin/' + section),
     refetchInterval: section === 'media' ? 5000 : false,
@@ -382,6 +425,8 @@ export default function Admin() {
   if (sort) rows.sort((a, b) => title(a).localeCompare(title(b)))
   async function change(id: string, body?: object, confirmText = '') {
     if (confirmText && !confirm(confirmText)) return
+    say('')
+    fail('')
     try {
       await api('admin/' + section + (id ? '/' + id : ''), body, body ? 'PATCH' : 'DELETE')
       await query.invalidateQueries()
@@ -391,6 +436,7 @@ export default function Admin() {
       fail((e as Error).message)
     }
   }
+  const overview = useSite().items.find((i) => i.kind === 'pages' && i.slug === 'admin')
   const nav = (
     <nav>
       {Object.entries(sections)
@@ -438,15 +484,28 @@ export default function Admin() {
           </Modal>
         )}
         <div className="sectionHead">
-          <h1>{sections[section]}</h1>
+          <h1>{section === 'overview' && overview ? overview.title : sections[section]}</h1>
           {!readOnly.includes(section) && section !== 'overview' && (
             <button className="btn" onClick={() => set({ id: '' })}>
               <Plus /> New
             </button>
           )}
         </div>
+        {section === 'overview' && <PageCopy page={overview} image />}
+        {section === 'pages' && (
+          <p>
+            Change page titles, text and images here. Use Homepage for the home page and the
+            matching section for individual skills, programs, events and products. Search by page
+            address or title.
+          </p>
+        )}
         {isLoading && <p>Loading…</p>}
-        {(error || isError) && <p role="alert">{error || 'Could not load records.'}</p>}
+        {error && <p role="alert">{error}</p>}
+        {loadError && (
+          <p role="alert">
+            {loadError.message} <button onClick={() => refetch()}>Retry</button>
+          </p>
+        )}
         <p role="status">{message}</p>
         {data && !Array.isArray(data) && (
           <>
@@ -506,7 +565,18 @@ export default function Admin() {
               <article className="adminRow" key={row.id}>
                 <div>
                   {row.file && <Photo asset={row as Asset} />}
-                  <strong>{title(row)}</strong>{' '}
+                  <strong>{title(row)}</strong>
+                  {section === 'pages' && (
+                    <p>
+                      {row.published && !row.deleted ? (
+                        <Link className="action" target="_blank" rel="noopener" to={'/' + row.slug}>
+                          /{row.slug} ↗
+                        </Link>
+                      ) : (
+                        '/' + row.slug
+                      )}
+                    </p>
+                  )}{' '}
                   <small>
                     {row.deleted
                       ? 'Trash'

@@ -1,4 +1,4 @@
-.PHONY: setup up test verify security backup restore e2e
+.PHONY: setup up test verify security backup restore e2e test-pages
 setup:
 	./scripts/setup
 up:
@@ -19,3 +19,6 @@ e2e:
 	docker compose exec -T backend python manage.py shell < e2e/capacity.py
 	node e2e/flows.mjs
 	cd frontend && node visual.mjs
+test-pages:
+	cd frontend && npm run build
+	backend/.venv/bin/python e2e/page_editor.py

@@ -12,6 +12,7 @@ npm ci --legacy-peer-deps
 npx playwright install --with-deps chromium firefox webkit
 cd ..
 make verify
+make test-pages
 make e2e
 make security
 scripts/persistence
@@ -28,8 +29,9 @@ Run large scans and browser checks separately on memory-constrained machines. On
 | Check | Observation |
 |---|---|
 | Compose | Both files passed config validation. Local build, migrations, static collection, seed, Gunicorn and workers started. Health checks passed. Used a generated .env and a hash-verified local wheel cache. Cold clone without the cache remains untested. |
-| Django | Ruff passed. No pending model migrations. pytest ran 24 tests with 84.03% app statement coverage. Accounts service 92%, security 90%. Coverage excludes migrations and tests. SQLite, local memory cache and eager mail tasks isolate unit tests. |
-| Frontend | Strict TypeScript and Vite build passed. Five Vitest tests passed. ESLint had zero errors and eleven dynamic property warnings. |
+| Django | Ruff passed. No pending model migrations. pytest ran 28 tests with 85.83% app statement coverage. Accounts service 92%, security 91%. Coverage excludes migrations and tests. SQLite, local memory cache and eager mail tasks isolate unit tests. |
+| Frontend | Strict TypeScript and Vite build passed. Nine Vitest tests passed. ESLint had zero errors and eleven dynamic property warnings. |
+| Page editor | Chromium saved and displayed title and body changes on 29 seeded pages, one new page, the home hero and three detail pages. A rejected reserved address retained both fields on retry. This test uses a temporary SQLite database with a signed-in owner and images disabled. |
 | Integration | Playwright and Mailpit passed signup, email code, password creation, application submission, owner email second factor, approval, event publishing, image processing, login, reservation, cancellation, password reset, mobile drawer and theme changes. TOTP and recovery were exercised in pytest. |
 | Capacity | Two simultaneous PostgreSQL transactions contested one seat. Exactly one succeeded. |
 | Persistence | After down and rebuild, entry IDs and media hashes matched. Both scratch restore and separate empty Compose project restore succeeded. The latter restored 90 entries and all 104 referenced files. Migration check passed. Encryption and off-site storage were not exercised. |

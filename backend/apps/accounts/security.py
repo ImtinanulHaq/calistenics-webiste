@@ -47,6 +47,23 @@ def error(exc, context):
     if r.status_code == 403:
         audit(context["request"], "permission denied")
     data = r.data
+    if isinstance(exc, ValidationError) and isinstance(data, dict):
+        fields = {}
+        for key, errors in data.items():
+            if isinstance(errors, list) and errors:
+                fields[key] = str(errors[0])
+        if fields:
+            messages = [
+                (
+                    key.replace("_", " ").capitalize() + " — "
+                    if key != "non_field_errors"
+                    else ""
+                )
+                + message
+                for key, message in fields.items()
+            ]
+            r.data = {"error": " ".join(messages), "fields": fields}
+            return r
     while isinstance(data, (list, dict)) and data:
         data = next(iter(data.values())) if isinstance(data, dict) else data[0]
     r.data = {"error": str(data)}

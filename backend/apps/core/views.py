@@ -20,6 +20,7 @@ from apps.accounts.tasks import deliver
 from apps.media_library.service import upload
 
 from .models import KINDS, Application, Entry, Media, Message, Registration, brand, live
+from .routes import ERROR_PAGES, PRIVATE
 from .serializers import Asset, Contact, Content, Join
 from .services import account, allowed, profile, reserve, review
 
@@ -288,6 +289,8 @@ def change(r, section, id):
             if id
             else None
         )
+        if section == "pages" and obj and obj.slug in PRIVATE + ERROR_PAGES:
+            allowed(r.user, "settings")
         if r.method == "DELETE" and obj:
             obj.deleted = True
             obj.published = False
@@ -300,6 +303,8 @@ def change(r, section, id):
             data["slug"] = obj.slug
         if not obj and not data.get("slug"):
             data["slug"] = slugify(d.get("title", ""))
+        if section == "pages" and data.get("slug") in PRIVATE + ERROR_PAGES:
+            allowed(r.user, "settings")
         if data.pop("restore", False) and obj:
             data["image"] = (
                 Media.objects.filter(slot=obj.original)

@@ -65,6 +65,8 @@ def seed():
         slug = slug or slugify(title)
         if not Seed.objects.get_or_create(key=kind + "/" + slug)[1]:
             return
+        if Entry.objects.filter(kind=kind, slug=slug).exists():
+            return
         slot = kind + "-" + slug if num is not None else ""
         Entry.objects.create(
             kind=kind,
@@ -210,6 +212,26 @@ def seed():
                     "community": "Training partners can share progress, practise skills and plan workshops. Respect every starting point.",
                 }.get(k, ""),
             )
+    # Add page introductions to existing installations without overwriting changes.
+    for slug, title in {
+        "skills": "Skills library",
+        "programs": "Training programs",
+        "gallery": "Gallery",
+        "shop": "Shop · Coming Soon",
+        "contact": "Contact us",
+        "login": "Sign in",
+        "signup": "Create account",
+        "forgot-password": "Reset password",
+        "reset-password": "Set password",
+        "verify-otp": "Verify code",
+        "account": "My account",
+        "admin": "Overview",
+        "offline": "You are offline",
+        "403": "403 · Access denied",
+        "404": "404 · Page not found",
+        "500": "500 · Something went wrong",
+    }.items():
+        add("pages", title, slug=slug)
     for slug, title, text in [
         (
             "privacy",

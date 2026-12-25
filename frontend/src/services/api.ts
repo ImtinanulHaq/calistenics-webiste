@@ -12,18 +12,54 @@ export function csrf() {
       ?.slice(10) ?? ''
   )
 }
+function requestError(status: number, data: unknown, retry: string | null) {
+  const detail =
+    typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string'
+      ? data.error
+      : ''
+  if (status === 429) {
+    const seconds = Number(retry)
+    return Error(
+      seconds > 0
+        ? `Too many attempts. Try again in ${seconds} seconds.`
+        : 'Too many attempts. Please wait before retrying.',
+    )
+  }
+  if (status === 413) return Error('The upload is too large. Choose a smaller file.')
+  if (status === 401 || status === 403)
+    return Error('Access denied. Check your permissions or sign in again in another tab.')
+  if (status >= 500)
+    return Error('The service is temporarily unavailable. Please try again shortly.')
+  return Error(detail || 'The server could not process this request. Check the form and try again.')
+}
+
 export async function api<T>(
   path: string,
   body?: unknown,
   method = body ? 'POST' : 'GET',
 ): Promise<T> {
-  const res = await fetch('/api/v1/' + path + '/', {
-    method,
-    headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const data = await res.json().catch(() => ({ error: 'Request failed. Refresh and try again.' }))
-  if (!res.ok) throw Error(data.error || 'Unable to complete this request.')
+  let res: Response
+  try {
+    res = await fetch('/api/v1/' + path + '/', {
+      method,
+      headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30000),
+    })
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'name' in error &&
+      error.name === 'TimeoutError'
+    )
+      throw Error('Request timed out. Check whether the change was saved before retrying.')
+    throw Error('Unable to connect. Check your connection and try again.')
+  }
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw requestError(res.status, data, res.headers.get('Retry-After'))
+  if (data === null)
+    throw Error('The server returned an unexpected response. Please refresh and try again.')
   return data
 }
 export async function loadSite(): Promise<Site> {
@@ -42,7 +78,12 @@ export function upload(path: string, data: FormData, progress: (n: number) => vo
     req.upload.onprogress = (e) => progress(Math.round((e.loaded / e.total) * 100))
     req.responseType = 'json'
     req.onload = () =>
-      req.status < 300 ? resolve() : reject(Error(req.response?.error || 'Upload failed.'))
+      req.status >= 200 && req.status < 300 && req.response
+        ? resolve()
+        : reject(requestError(req.status, req.response, req.getResponseHeader('Retry-After')))
+    req.timeout = 300000
+    req.ontimeout = () =>
+      reject(Error('Upload timed out. Check the media library before retrying.'))
     req.onerror = () => reject(Error('Network unavailable.'))
     req.send(data)
   })

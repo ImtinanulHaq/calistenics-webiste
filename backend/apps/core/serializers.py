@@ -7,6 +7,7 @@ from rest_framework import serializers as s
 from apps.reels.validation import shortcode
 
 from .models import Application, Entry, Media, Message
+from .routes import BUILT_IN, RESERVED
 
 
 class Asset(s.ModelSerializer):
@@ -75,6 +76,20 @@ class Content(s.ModelSerializer):
         kind = get("kind")
         if self.instance and kind != self.instance.kind:
             raise s.ValidationError("Cannot change type.")
+        if kind == "pages":
+            slug = get("slug")
+            if not slug or slug in RESERVED or slug != slug.lower():
+                raise s.ValidationError(
+                    "Use a lowercase page slug outside reserved system paths."
+                )
+            if (
+                self.instance
+                and self.instance.slug in BUILT_IN
+                and slug != self.instance.slug
+            ):
+                raise s.ValidationError(
+                    "Built-in page paths are fixed. Edit the title instead."
+                )
         if get("link"):
             url = get("link")
             try:
