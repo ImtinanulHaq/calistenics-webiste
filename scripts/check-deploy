@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd backend
+export DJANGO_SECRET_KEY=$(openssl rand -hex 40)
+export OTP_PEPPER=$(openssl rand -hex 40)
+export REDIS_PASSWORD=$(openssl rand -hex 40)
+export POSTGRES_PASSWORD=$(openssl rand -hex 40)
+export SMTP_PASSWORD=$(openssl rand -hex 40)
+export DOMAIN=test.invalid FROM_EMAIL=web@test.invalid SMTP_HOST=smtp.test.invalid SMTP_USER=web@test.invalid
+.venv/bin/python manage.py check --deploy --settings=config.settings.production

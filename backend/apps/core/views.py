@@ -8,6 +8,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_protect
+from drf_spectacular.utils import extend_schema
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
@@ -39,6 +40,7 @@ def content():
     return live().select_related("image").prefetch_related("extras")
 
 
+@extend_schema(request=dict, responses=dict)
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def config(r):
@@ -57,6 +59,7 @@ def config(r):
     )
 
 
+@extend_schema(request=dict, responses=dict)
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def public(r, kind=None, slug=None):
@@ -84,6 +87,7 @@ def public(r, kind=None, slug=None):
     )
 
 
+@extend_schema(request=dict, responses=dict)
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @csrf_protect
@@ -97,6 +101,7 @@ def contact(r):
     return Response({"ok": True}, 201)
 
 
+@extend_schema(request=dict, responses=dict)
 @api_view(["GET", "PATCH", "POST", "DELETE"])
 def me(r, action=None, id=None):
     u = r.user
@@ -189,6 +194,7 @@ def listing(section):
     ).data
 
 
+@extend_schema(request=dict, responses=dict)
 @api_view(["GET", "POST", "PATCH", "DELETE"])
 def manage(r, section, id=None):
     allowed(r.user, section)

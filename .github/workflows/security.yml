@@ -1,0 +1,26 @@
+name: Tests and security
+on:
+  push:
+  schedule:
+    - cron: "20 3 * * 1"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+      - name: Install locked dependencies
+        run: |
+          scripts/setup
+          python3.13 -m venv backend/.venv
+          backend/.venv/bin/pip install --require-hashes -r backend/dev.txt
+          cd frontend
+          npm ci --legacy-peer-deps
+          npx playwright install --with-deps chromium firefox webkit
+      - run: make verify
+      - run: make e2e
+      - run: make security
+        if: always()
