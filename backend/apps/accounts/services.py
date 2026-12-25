@@ -1,170 +1,252 @@
-import os,hmac,time,secrets
+import hmac
+import os
+import secrets
+import time
 from datetime import timedelta
+
 import pyotp
-from django.contrib.auth import authenticate,login,logout,update_session_auth_hash
-from django.utils.timezone import now
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.db import transaction
-from rest_framework.exceptions import ValidationError,PermissionDenied,Throttled
+from django.utils.timezone import now
 from rest_framework import serializers
-from .models import User,Challenge
-from .security import limit,ip,password,cipher,digest,audit
+from rest_framework.exceptions import PermissionDenied, Throttled, ValidationError
+
+from .models import Challenge, User
+from .security import audit, cipher, digest, ip, limit, password
 from .tasks import deliver
 
+
 class Input(serializers.Serializer):
- email=serializers.EmailField(max_length=254,required=False)
- password=serializers.CharField(trim_whitespace=False,max_length=128,required=False)
- new_password=serializers.CharField(trim_whitespace=False,max_length=128,required=False)
- code=serializers.CharField(max_length=64,required=False)
- name=serializers.CharField(max_length=100,required=False)
- age=serializers.IntegerField(min_value=13,max_value=120,required=False)
- guardian=serializers.CharField(max_length=255,required=False,allow_blank=True)
- website=serializers.CharField(max_length=0,required=False,allow_blank=True)
+    email = serializers.EmailField(max_length=254, required=False)
+    password = serializers.CharField(
+        trim_whitespace=False, max_length=128, required=False
+    )
+    new_password = serializers.CharField(
+        trim_whitespace=False, max_length=128, required=False
+    )
+    code = serializers.CharField(max_length=64, required=False)
+    name = serializers.CharField(max_length=100, required=False)
+    age = serializers.IntegerField(min_value=13, max_value=120, required=False)
+    guardian = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    website = serializers.CharField(max_length=0, required=False, allow_blank=True)
 
-def start(r,purpose,email,payload):
- limit('send-ip'+ip(r),int(os.getenv('SEND_LIMIT','15')),3600)
- limit('cooldown'+email,1,60)
- limit('send'+email,5,3600)
- with transaction.atomic():
-  Challenge.objects.filter(email=email,purpose=purpose).delete()
-  c=Challenge.objects.create(email=email,purpose=purpose,payload=payload)
-  r.session['pending']=str(c.pk)
-  transaction.on_commit(lambda:deliver.delay(challenge=str(c.pk)))
- audit(r,'requested '+purpose)
- return {'next':'verify-otp','purpose':purpose}
 
-def signed_in(r,u):
- login(r,u,backend='django.contrib.auth.backends.ModelBackend')
- r.session['start']=time.time()
- r.session.pop('pending',None)
- if u.staff:r.session.set_expiry(1800)
- audit(r,'login')
- return {'next':'account'}
+def start(r, purpose, email, payload):
+    limit("send-ip" + ip(r), int(os.getenv("SEND_LIMIT", "15")), 3600)
+    limit("cooldown" + email, 1, 60)
+    limit("send" + email, 5, 3600)
+    with transaction.atomic():
+        Challenge.objects.filter(email=email, purpose=purpose).delete()
+        c = Challenge.objects.create(email=email, purpose=purpose, payload=payload)
+        r.session["pending"] = str(c.pk)
+        transaction.on_commit(lambda: deliver.delay(challenge=str(c.pk)))
+    audit(r, "requested " + purpose)
+    return {"next": "verify-otp", "purpose": purpose}
 
-def factor(u,code,secret=None):
- step=int(time.time()/30)
- if step>u.last_step and pyotp.TOTP(secret or cipher().decrypt(u.factor.encode()).decode()).verify(code):
-  u.last_step=step
-  u.save(update_fields=['last_step'])
-  return True
- if not secret:
-  for key in u.recovery:
-   if hmac.compare_digest(digest(code),key):
-    u.recovery.remove(key)
-    u.save(update_fields=['recovery'])
-    return True
- return False
 
-def attempt(r,data,action):
- invalid={'error':'Invalid or expired code. Request another if needed.'}
- with transaction.atomic():
-  c=Challenge.objects.select_for_update().filter(pk=r.session.get('pending'),attempts__lt=5,created__gt=now()-timedelta(minutes=10)).first()
-  if not c:return invalid
-  if action=='resend':
-   if c.verified or c.purpose=='totp':return invalid
-   return start(r,c.purpose,c.email,c.payload)
-  u=User.objects.select_for_update().filter(email=c.email,active=True).first()
-  if action=='finish':
-   if not c.verified or c.purpose not in ['signup','reset']:return invalid
-   if c.purpose=='signup':
-    if u:return invalid
-    u=User(email=c.email,**c.payload)
-   elif not u:return invalid
-   u.set_password(password(data.get('new_password'),u.staff))
-   u.revoke()
-   c.delete()
-   if c.purpose=='reset':
-    transaction.on_commit(lambda:deliver.delay(u.email,'Password reset','Your password was reset.'))
+def signed_in(r, u):
+    login(r, u, backend="django.contrib.auth.backends.ModelBackend")
+    r.session["start"] = time.time()
+    r.session.pop("pending", None)
+    if u.staff:
+        r.session.set_expiry(1800)
+    audit(r, "login")
+    return {"next": "account"}
+
+
+def factor(u, code, secret=None):
+    step = int(time.time() / 30)
+    if step > u.last_step and pyotp.TOTP(
+        secret or cipher().decrypt(u.factor.encode()).decode()
+    ).verify(code):
+        u.last_step = step
+        u.save(update_fields=["last_step"])
+        return True
+    if not secret:
+        for key in u.recovery:
+            if hmac.compare_digest(digest(code), key):
+                u.recovery.remove(key)
+                u.save(update_fields=["recovery"])
+                return True
+    return False
+
+
+def attempt(r, data, action):
+    invalid = {"error": "Invalid or expired code. Request another if needed."}
+    with transaction.atomic():
+        c = (
+            Challenge.objects.select_for_update()
+            .filter(
+                pk=r.session.get("pending"),
+                attempts__lt=5,
+                created__gt=now() - timedelta(minutes=10),
+            )
+            .first()
+        )
+        if not c:
+            return invalid
+        if action == "resend":
+            if c.verified or c.purpose == "totp":
+                return invalid
+            return start(r, c.purpose, c.email, c.payload)
+        u = User.objects.select_for_update().filter(email=c.email, active=True).first()
+        if action == "finish":
+            if not c.verified or c.purpose not in ["signup", "reset"]:
+                return invalid
+            if c.purpose == "signup":
+                if u:
+                    return invalid
+                u = User(email=c.email, **c.payload)
+            elif not u:
+                return invalid
+            u.set_password(password(data.get("new_password"), u.staff))
+            u.revoke()
+            c.delete()
+            if c.purpose == "reset":
+                transaction.on_commit(
+                    lambda: deliver.delay(
+                        u.email, "Password reset", "Your password was reset."
+                    )
+                )
+                logout(r)
+                return {"next": "login"}
+            return signed_in(r, u)
+        if c.verified:
+            return invalid
+        code = data.get("code", "")
+        if c.purpose in ["staff", "totp"] and (
+            not u or not u.staff or str(u.version) != c.payload["version"]
+        ):
+            return invalid
+        ok = (
+            factor(u, code)
+            if c.purpose == "totp"
+            else hmac.compare_digest(c.digest, digest(str(c.pk) + code))
+        )
+        if not ok:
+            c.attempts += 1
+            c.save()
+            audit(r, "code rejected")
+            return invalid
+        audit(r, "verified " + c.purpose)
+        if c.purpose in ["signup", "reset"]:
+            c.verified = True
+            c.digest = ""
+            c.save()
+            r.session.cycle_key()
+            return {"next": "reset-password", "purpose": c.purpose}
+        c.delete()
+        if c.purpose == "email":
+            if (
+                u
+                or str(r.user.pk) != c.payload["user"]
+                or str(r.user.version) != c.payload["version"]
+            ):
+                return invalid
+            old = r.user.email
+            r.user.email = c.email
+            r.user.revoke()
+            update_session_auth_hash(r, r.user)
+            transaction.on_commit(
+                lambda: deliver.delay(
+                    old, "Address changed", "Your account email was changed."
+                )
+            )
+            return {"next": "account"}
+        return signed_in(r, u)
+
+
+def auth(r, action):
+    serializer = Input(data=r.data)
+    serializer.is_valid(raise_exception=True)
+    d = serializer.validated_data
+    email = d.get("email", "").lower()
+    pwd = d.get("password", "")
+    if action in ["signup", "reset", "email", "login"] and not email:
+        raise ValidationError("Enter your email.")
+    if action == "signup":
+        limit("signup" + ip(r), int(os.getenv("SIGNUP_LIMIT", "3")), 3600)
+        if not d.get("name") or not d.get("age"):
+            raise ValidationError("Name and age are required.")
+        if d["age"] < 18 and not d.get("guardian"):
+            raise ValidationError("Guardian consent required.")
+        return start(
+            r, action, email, {k: d[k] for k in ["name", "age", "guardian"] if k in d}
+        )
+    if action == "reset":
+        return start(r, action, email, {})
+    if action == "login":
+        limit("login-ip" + ip(r), 30, 900)
+        u = authenticate(r, email=email, password=pwd)
+        if not u:
+            audit(r, "login rejected")
+            try:
+                limit(
+                    "bad" + email + ip(r), int(os.getenv("LOGIN_LIMIT", "5")) - 1, 900
+                )
+            except Throttled:
+                try:
+                    limit("alert" + email, 1, 900)
+                except Throttled:
+                    raise Throttled(900) from None
+                for address in User.objects.filter(role="owner").values_list(
+                    "email", flat=True
+                ):
+                    deliver.delay(
+                        address,
+                        "Security notice",
+                        "Repeated sign-in failures recorded.",
+                    )
+                raise
+            raise ValidationError("Invalid email or password.")
+        if not u.staff:
+            return signed_in(r, u)
+        if u.factor:
+            c = Challenge.objects.create(
+                email=u.email, purpose="totp", payload={"version": str(u.version)}
+            )
+            r.session["pending"] = str(c.pk)
+            return {"next": "verify-otp", "purpose": "totp"}
+        return start(r, "staff", email, {"version": str(u.version)})
+    if action in ["verify", "finish", "resend"]:
+        return attempt(r, d, action)
+    u = r.user
+    if not u.is_authenticated:
+        raise PermissionDenied()
+    if action == "logout":
+        logout(r)
+        return {"next": "login"}
+    limit("sensitive" + str(u.pk), 10, 900)
+    if not u.check_password(pwd):
+        raise ValidationError("Check your current password.")
+    if action == "email":
+        return start(r, action, email, {"user": str(u.pk), "version": str(u.version)})
+    if action == "enroll" and u.staff and not u.factor:
+        if "code" not in d:
+            secret = pyotp.random_base32()
+            r.session["enroll"] = cipher().encrypt(secret.encode()).decode()
+            return {"secret": secret}
+        if "enroll" not in r.session:
+            raise ValidationError("Start enrollment again.")
+        secret = cipher().decrypt(r.session["enroll"].encode()).decode()
+        if not factor(u, d["code"], secret):
+            raise ValidationError("Invalid code.")
+        u.factor = r.session.pop("enroll")
+        codes = [secrets.token_hex(8) for _ in range(10)]
+        u.recovery = [digest(x) for x in codes]
+        u.revoke()
+        update_session_auth_hash(r, u)
+        return {"codes": codes}
+    if action == "password":
+        u.set_password(password(d.get("new_password"), u.staff))
+        u.revoke()
+        update_session_auth_hash(r, u)
+        return {"next": "account"}
+    if action == "revoke":
+        u.revoke()
+    elif action == "delete" and not u.staff:
+        u.delete()
+    else:
+        raise PermissionDenied()
     logout(r)
-    return {'next':'login'}
-   return signed_in(r,u)
-  if c.verified:return invalid
-  code=data.get('code','')
-  if c.purpose in ['staff','totp'] and (not u or not u.staff or str(u.version)!=c.payload['version']):return invalid
-  ok=factor(u,code) if c.purpose=='totp' else hmac.compare_digest(c.digest,digest(str(c.pk)+code))
-  if not ok:
-   c.attempts+=1
-   c.save()
-   audit(r,'code rejected')
-   return invalid
-  audit(r,'verified '+c.purpose)
-  if c.purpose in ['signup','reset']:
-   c.verified=True
-   c.digest=''
-   c.save()
-   r.session.cycle_key()
-   return {'next':'reset-password','purpose':c.purpose}
-  c.delete()
-  if c.purpose=='email':
-   if u or str(r.user.pk)!=c.payload['user'] or str(r.user.version)!=c.payload['version']:return invalid
-   old=r.user.email
-   r.user.email=c.email
-   r.user.revoke()
-   update_session_auth_hash(r,r.user)
-   transaction.on_commit(lambda:deliver.delay(old,'Address changed','Your account email was changed.'))
-   return {'next':'account'}
-  return signed_in(r,u)
-
-def auth(r,action):
- serializer=Input(data=r.data)
- serializer.is_valid(raise_exception=True)
- d=serializer.validated_data
- email=d.get('email','').lower()
- pwd=d.get('password','')
- if action in ['signup','reset','email','login'] and not email:raise ValidationError('Enter your email.')
- if action=='signup':
-  limit('signup'+ip(r),int(os.getenv('SIGNUP_LIMIT','3')),3600)
-  if not d.get('name') or not d.get('age'):raise ValidationError('Name and age are required.')
-  if d['age']<18 and not d.get('guardian'):raise ValidationError('Guardian consent required.')
-  return start(r,action,email,{k:d[k] for k in ['name','age','guardian'] if k in d})
- if action=='reset':return start(r,action,email,{})
- if action=='login':
-  limit('login-ip'+ip(r),30,900)
-  u=authenticate(r,email=email,password=pwd)
-  if not u:
-   audit(r,'login rejected')
-   try:limit('bad'+email+ip(r),int(os.getenv('LOGIN_LIMIT','5'))-1,900)
-   except Throttled:
-    try:limit('alert'+email,1,900)
-    except Throttled:raise Throttled(900)
-    for address in User.objects.filter(role='owner').values_list('email',flat=True):deliver.delay(address,'Security notice','Repeated sign-in failures recorded.')
-    raise
-   raise ValidationError('Invalid email or password.')
-  if not u.staff:return signed_in(r,u)
-  if u.factor:
-   c=Challenge.objects.create(email=u.email,purpose='totp',payload={'version':str(u.version)})
-   r.session['pending']=str(c.pk)
-   return {'next':'verify-otp','purpose':'totp'}
-  return start(r,'staff',email,{'version':str(u.version)})
- if action in ['verify','finish','resend']:return attempt(r,d,action)
- u=r.user
- if not u.is_authenticated:raise PermissionDenied()
- if action=='logout':
-  logout(r)
-  return {'next':'login'}
- limit('sensitive'+str(u.pk),10,900)
- if not u.check_password(pwd):raise ValidationError('Check your current password.')
- if action=='email':return start(r,action,email,{'user':str(u.pk),'version':str(u.version)})
- if action=='enroll' and u.staff and not u.factor:
-  if 'code' not in d:
-   secret=pyotp.random_base32()
-   r.session['enroll']=cipher().encrypt(secret.encode()).decode()
-   return {'secret':secret}
-  if 'enroll' not in r.session:raise ValidationError('Start enrollment again.')
-  secret=cipher().decrypt(r.session['enroll'].encode()).decode()
-  if not factor(u,d['code'],secret):raise ValidationError('Invalid code.')
-  u.factor=r.session.pop('enroll')
-  codes=[secrets.token_hex(8) for _ in range(10)]
-  u.recovery=[digest(x) for x in codes]
-  u.revoke()
-  update_session_auth_hash(r,u)
-  return {'codes':codes}
- if action=='password':
-  u.set_password(password(d.get('new_password'),u.staff))
-  u.revoke()
-  update_session_auth_hash(r,u)
-  return {'next':'account'}
- if action=='revoke':u.revoke()
- elif action=='delete' and not u.staff:u.delete()
- else:raise PermissionDenied()
- logout(r)
- return {'next':'login'}
+    return {"next": "login"}

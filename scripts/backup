@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+umask 077
+dir=${1:-backups/$(date -u +%Y%m%dT%H%M%SZ)}
+mkdir -p "$dir"
+set -C
+docker compose exec -T db pg_dump -U postgres -Fc community > "$dir/db.dump"
+docker compose exec -T backend tar -C /media-data -czf - . > "$dir/media.tar.gz"
+(cd "$dir" && sha256sum db.dump media.tar.gz > SHA256SUMS)
+echo "$dir"

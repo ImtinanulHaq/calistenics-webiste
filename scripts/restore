@@ -1,0 +1,25 @@
+#!/bin/sh
+# Refuse to overwrite an existing installation. Use trusted backups only.
+set -eu
+dir=${1:?backup folder}
+(cd "$dir" && sha256sum -c SHA256SUMS)
+target=community
+dest=/media-data
+if [ "${2:-}" = "--verify" ]; then
+ target=restore_$$
+ dest=/tmp/$target
+ docker compose exec -T db createdb -U postgres "$target"
+ docker compose exec -T backend mkdir "$dest"
+ trap 'docker compose exec -T db dropdb -U postgres "$target"; docker compose exec -T backend python -c "import shutil;shutil.rmtree(\"$dest\")"' EXIT
+fi
+test "$(docker compose exec -T db psql -U postgres -d "$target" -Atc "select count(*) from pg_tables where schemaname='public'")" = 0 || { echo 'Target database must be empty'; exit 1; }
+if [ "$target" = community ]; then
+ docker compose run -T --rm --no-deps backend sh -ec 'test -z "$(ls -A /media-data)" && tar -C /media-data -xzf -' < "$dir/media.tar.gz"
+else
+ docker compose exec -T backend tar -C "$dest" -xzf - < "$dir/media.tar.gz"
+fi
+docker compose exec -T db pg_restore --single-transaction -U postgres -d "$target" < "$dir/db.dump"
+docker compose exec -T db psql -U postgres -d "$target" -Atc 'select count(*) from core_entry'
+if [ "$target" != community ]; then
+ docker compose exec -T db psql -U postgres -d "$target" -Atc "select file from core_media where file<>'' union select small from core_media where small<>''" | docker compose exec -T backend python -c 'import sys,pathlib; base=pathlib.Path(sys.argv[1]); files=sys.stdin.read().splitlines(); assert all((base/f).is_file() for f in files);print(len(files),"files present")' "$dest"
+fi

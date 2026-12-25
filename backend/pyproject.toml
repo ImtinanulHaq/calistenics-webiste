@@ -1,0 +1,9 @@
+[tool.ruff]
+target-version="py313"
+exclude=["migrations",".venv","wheels"]
+[tool.ruff.lint]
+select=["E4","E7","E9","F","I","B"]
+[tool.ruff.lint.per-file-ignores]
+"config/settings/*.py"=["F403","F405"]
+[tool.coverage.run]
+omit=["*/migrations/*","*/test*.py"]

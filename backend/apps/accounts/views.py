@@ -1,12 +1,14 @@
 from django.views.decorators.csrf import csrf_protect
-from rest_framework.decorators import api_view,permission_classes
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+
 from .services import auth
 
-@api_view(['POST'])
+
+@api_view(["POST"])
 @permission_classes([AllowAny])
 @csrf_protect
-def authentication(request,action):
- result=auth(request,action)
- return Response(result,status=400 if 'error' in result else 200)
+def authentication(request, action):
+    result = auth(request, action)
+    return Response(result, status=400 if "error" in result else 200)

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+snapshot(){
+ docker compose exec -T db psql -U postgres -d community -Atc 'select id from core_entry order by id' | sha256sum
+ docker compose exec -T backend sh -c 'cd /media-data && sha256sum ./* | sort' | sha256sum
+}
+old=$(snapshot)
+docker compose down
+docker compose up -d --build --wait
+test "$old" = "$(snapshot)"
+echo 'Entry IDs and media hashes unchanged'
