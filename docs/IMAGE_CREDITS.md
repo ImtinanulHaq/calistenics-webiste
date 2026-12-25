@@ -17,4 +17,11 @@ Stock examples illustrate training only. No membership or endorsement is implied
 - [31.jpg · Indoor pull-up](https://unsplash.com/photos/man-doing-a-lat-pulldown-exercise-at-the-gym-P1WKUiOl7xg) by Jakub Klucký
 - [34.jpg · Outdoor exercise bars in a park](https://unsplash.com/photos/two-men-and-a-dog-at-an-outdoor-gym--26cIc2u1Aw) by Nadin Nandin
 
-Original radial graphics stand in for unmatched skills, shop products, empty sections and the avatar. Replace with verified photography before publishing products.
+Original artwork comes from backend/apps/core/graphics.py and seed.py. The radial mark, avatar and technical pictograms are generated locally. The wordmark uses the configured brand text. Pictograms illustrate categories and are not form demonstrations.
+
+## Photography still needed
+
+- Planche, both levers, handstand push-up, 90-degree push-up, muscle-up, human flag, L-sit, V-sit and pistol squat.
+- Floor plank, squat and a clearly identifiable dip repetition.
+- All five shop categories, once the actual products are available.
+- Owner-approved local group, venue, event and member photography with appropriate consent. The reported outdoor, group, chalk and bars images are generic stock.

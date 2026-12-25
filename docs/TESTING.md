@@ -1,0 +1,52 @@
+# Verification report — 2026-12-25
+
+## Reproduce
+
+Use Python 3.13, Node 26 LTS and Docker. In a checkout with a local .env run the following. For E2E use a development installation with Mailpit. The tests create temporary unique local records and clean up on normal exit. Never point them at production. Wait an hour after repeated runs if the signup IP limit is reached.
+
+```sh
+python3.13 -m venv backend/.venv
+backend/.venv/bin/pip install --require-hashes -r backend/dev.txt
+cd frontend
+npm ci --legacy-peer-deps
+npx playwright install --with-deps chromium firefox webkit
+cd ..
+make verify
+make e2e
+make security
+scripts/persistence
+scripts/backup backups/check
+scripts/restore backups/check --verify
+cd frontend
+npx lighthouse http://localhost:8080 --chrome-flags='--headless' --output=json --output-path=/tmp/home-report.json
+```
+
+Run large scans and browser checks separately on memory-constrained machines. Only execute the persistence test if a temporary outage is acceptable. CI is defined for pushes and Monday at 03:20 UTC. Hosted CI has not run here.
+
+## Observed results
+
+| Check | Observation |
+|---|---|
+| Compose | Both files passed config validation. Local build, migrations, static collection, seed, Gunicorn and workers started. Health checks passed. Used a generated .env and a hash-verified local wheel cache. Cold clone without the cache remains untested. |
+| Django | Ruff passed. No pending model migrations. pytest ran 24 tests with 84.03% app statement coverage. Accounts service 92%, security 90%. Coverage excludes migrations and tests. SQLite, local memory cache and eager mail tasks isolate unit tests. |
+| Frontend | Strict TypeScript and Vite build passed. Five Vitest tests passed. ESLint had zero errors and eleven dynamic property warnings. |
+| Integration | Playwright and Mailpit passed signup, email code, password creation, application submission, owner email second factor, approval, event publishing, image processing, login, reservation, cancellation, password reset, mobile drawer and theme changes. TOTP and recovery were exercised in pytest. |
+| Capacity | Two simultaneous PostgreSQL transactions contested one seat. Exactly one succeeded. |
+| Persistence | After down and rebuild, entry IDs and media hashes matched. Both scratch restore and separate empty Compose project restore succeeded. The latter restored 90 entries and all 104 referenced files. Migration check passed. Encryption and off-site storage were not exercised. |
+| HTTP | scripts/verify passed the local configuration endpoint, detail metadata, real 404, CSP frame policy, migration state and Mailpit reachability. |
+| Production checks | Generated test settings passed check --deploy with two explained HSTS warnings. Real domain, public certificates, DNS, real inbox delivery, Maps and Instagram playback are **not verified**. |
+| Scans | npm audit found zero vulnerabilities. Bandit reported no medium or high issues. Gitleaks found no leaks in a committed snapshot. pip-audit identified one unpatched Pillow issue documented in SECURITY_CHECKLIST.md. The OSV image pull stalled for over seven minutes while the host was under memory pressure. The security job was stopped. Hadolint ran separately and reported two informational DL3066 notices for named container users. OSV, Semgrep, Trivy and ZAP have no complete results. |
+
+## Visual and performance results
+
+Playwright exercised 20 page paths in Chromium, Firefox and WebKit. Both themes were measured at widths 320, 360, 390, 430, 768, 1024, 1280, 1440 and 1920 with 844 × 390 landscape and a 640 × 450 narrow viewport. No horizontal overflow was reported on the completed runs. These checks preceded the last bootstrap and artwork changes. A reduced viewport is only a zoom approximation. Actual 200% browser zoom, real phones and exhaustive signed-in and admin coverage remain unverified.
+
+Chromium axe checks for home, skills, programs, signup and join at 1440 in both themes reported no violations for the selected tags. A repeat completed those checks again before the browser run was interrupted. These results do not establish full WCAG compliance. [Home](screenshots/home-Light-1440.jpg), [mobile home](screenshots/home-Dark-390.jpg), [tablet programs](screenshots/programs-Light-768.jpg) and [skills](screenshots/skills-Dark-1440.jpg) are among the inspected screenshots.
+
+The first overlapping browser run overloaded this 6.5 GiB machine. A Caddy upstream DNS timeout produced a transient 502 on a later parallel run. The isolated Mailpit rerun passed. No unrelated programs were stopped. An isolated Lighthouse mobile run measured 91 performance, 100 accessibility, 100 best practices and 100 SEO, with 3.58 s LCP. After mobile image sizing and Django bootstrap changes, another measured **96 / 100 / 100 / 100**, 1.65 s LCP and 0 CLS. These are individual local lab measurements, not production field data.
+
+## Remaining release work
+
+Complete the outstanding scanners and review high findings. Validate headers and mail on staging. Review guardian verification, retention and recovery. The permission suite covers reads across roles and representative writes. It does not exhaust every mutation or simulated infrastructure outage. Full ASVS L2 and WCAG reviews are outstanding. The dashboard shares generic fields and summary previews. The system has no dedicated rich-text editor, crop canvas, independent approval evidence upload or payment flow.
+
+A generated quarter-second colour clip passed ffprobe and FFmpeg processing inside the worker. This was a processing smoke check. No public test clips remain. The final skill and product pictograms were checked separately in Chromium at desktop, tablet and phone sizes. The post-optimisation metric export is in [lighthouse-summary.json](lighthouse-summary.json).
