@@ -21,3 +21,5 @@ backups/
 *.p12
 uploads/
 secrets/
+
+*.age.part

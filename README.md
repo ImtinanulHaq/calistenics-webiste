@@ -2,18 +2,22 @@
 
 Django, PostgreSQL and React on a single browser origin. This repository contains a working development deployment. See [test evidence and release gaps](docs/TESTING.md) before publishing.
 
+## Free deployment
+
+Start with the [English walkthrough](docs/DEPLOYMENT.md) or [Roman Urdu walkthrough including local commands](docs/DEPLOYMENT_URDU.md). The root Dockerfile and render.yaml use one Render service, Supabase and Brevo. Keep `.env.render` separate from the local `.env`. Local accounts and files stay local.
+
 ## Local setup
 
 Install Docker Engine with Compose v2 or later. From the repository root on a new checkout, run
 
 ```sh
-cp .env.example .env
+scripts/setup
 docker compose up --build
 ```
 
 Open [the site](http://localhost:8080) and [Mailpit](http://127.0.0.1:8025). The first build needs registry access. Wait for the migrations, image derivatives and health checks. For a detached start use `docker compose up -d --build --wait`.
 
-The sample environment has development-only values. To generate strong independent secrets instead, run `scripts/setup` in place of the copy step **before initialising volumes**. The script requires OpenSSL and refuses to overwrite an existing file. Keep the generated environment outside Git and back it up securely. Do not rotate the database password by editing the file alone. The stored PostgreSQL password must match. Losing the Django key also prevents decrypting existing authenticator keys.
+Run setup only on a new installation **before initialising volumes**. With an existing environment, use `docker compose up -d --wait` for daily starts, `docker compose stop` to stop and `docker compose up -d --build --wait` after edits. The script requires OpenSSL and refuses to overwrite an existing file. Keep the generated environment outside Git and back it up securely. Do not rotate the database password by editing the file alone. The stored PostgreSQL password must match. Losing the Django key also prevents decrypting existing authenticator keys.
 
 ## First owner
 
@@ -33,7 +37,7 @@ Enter your own email and a unique passphrase of 15–128 characters twice. Both 
 - Make a backup using `scripts/backup`. Restore only to a fresh target following [Docker and recovery](docs/DOCKER.md).
 - See [the editor guide](docs/ADMIN_GUIDE.md) for content and [verification](docs/TESTING.md) for checks.
 
-## Deployment
+## Alternative self-hosted deployment with Caddy and SMTP
 
 Generate a separate environment. Set DOMAIN, all secrets, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD and FROM_EMAIL. Configure public DNS and ports 80 and 443. Use the production file on its own, for example
 
