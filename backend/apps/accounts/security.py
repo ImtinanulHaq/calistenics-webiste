@@ -13,6 +13,7 @@ from django.contrib.auth import logout
 from django.contrib.auth.password_validation import CommonPasswordValidator
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as Invalid
+from django.db import IntegrityError
 from rest_framework.exceptions import APIException, Throttled, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import BaseThrottle
@@ -35,6 +36,10 @@ def audit(r, event):
 def error(exc, context):
     from rest_framework.views import exception_handler
 
+    if isinstance(exc, Invalid):
+        return Response({"error": "Check the submitted fields."}, 400)
+    if isinstance(exc, IntegrityError):
+        return Response({"error": "Record conflicts with an existing entry."}, 409)
     r = exception_handler(exc, context)
     if r is None:
         logging.error("API failure %s", type(exc).__name__)

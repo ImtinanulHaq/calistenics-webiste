@@ -41,7 +41,7 @@ def check(file, extension):
             return
     else:
         try:
-            with Image.open(file) as im:
+            with Image.open(file, formats=["JPEG", "PNG", "WEBP"]) as im:
                 if (
                     im.format
                     == {
@@ -54,8 +54,8 @@ def check(file, extension):
                 ):
                     im.verify()
                     return
-        except Exception:
-            pass
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+            raise ValidationError("Invalid image.") from exc
     raise ValidationError("Invalid file or unsupported format.")
 
 

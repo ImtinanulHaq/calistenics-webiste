@@ -215,3 +215,23 @@ def test_seed_and_seo(settings, tmp_path):
         assert visitor.get("/nothing").status_code == 404
         assert b"Changed" in visitor.get("/skills/planche").content
         assert b"noindex" in visitor.get("/admin").content
+
+
+def test_graphic_slots():
+    from .graphics import POSES, PRODUCTS, diagram
+
+    for name in [*POSES, *PRODUCTS]:
+        assert diagram("sample-" + name).size == (1200, 800)
+    assert diagram("skills-handstand") is None
+
+
+def test_upload_boundary(monkeypatch):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.media_library.service import upload
+
+    monkeypatch.setenv("IMAGE_MB", "0")
+    with pytest.raises(ValidationError, match="too large"):
+        upload(Media(), SimpleUploadedFile("image.jpg", b"wrong"))
+    with pytest.raises(ValidationError, match="gallery"):
+        upload(Media(category="other"), SimpleUploadedFile("image.mp4", b"wrong"))

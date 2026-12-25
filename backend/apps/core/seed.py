@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 
 from apps.media_library.service import store_image
 
+from .graphics import diagram
 from .models import Entry, Media, Seed
 
 
@@ -17,9 +18,12 @@ def graphic(slot):
     im = Image.new(
         "RGBA", (512, 512) if icon else (1200, 800), "#00000000" if icon else "#202d59"
     )
+    illustration = diagram(slot)
     draw = ImageDraw.Draw(im)
     x, y = im.width // 2, im.height // 2
-    if slot == "avatar":
+    if illustration:
+        im = illustration
+    elif slot == "avatar":
         draw.ellipse((450, 140, 750, 440), fill="#d3d9e5")
         draw.ellipse((270, 490, 930, 1150), fill="#d3d9e5")
     else:

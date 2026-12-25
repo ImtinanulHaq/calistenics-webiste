@@ -170,3 +170,26 @@ def test_resend_and_cleanup(call):
     Challenge.objects.update(created=now() - timedelta(hours=25))
     cleanup()
     assert not Challenge.objects.exists()
+
+
+def test_breach_guard(settings):
+    import hashlib
+    from unittest.mock import patch
+
+    from rest_framework.exceptions import ValidationError
+
+    from .security import Unavailable, password
+
+    settings.BREACH_CHECK = True
+    value = "a deliberately exposed test password"
+    key = hashlib.sha1(value.encode(), usedforsecurity=False).hexdigest().upper()
+    with patch("apps.accounts.security.requests.get") as get:
+        get.return_value.text = key[5:] + ":1"
+        with pytest.raises(ValidationError):
+            password(value)
+        assert get.call_args.args[0].endswith(key[:5])
+        get.return_value.text = key[5:] + ":0"
+        assert password(value) == value
+        get.side_effect = TimeoutError
+        with pytest.raises(Unavailable):
+            password(value)

@@ -44,19 +44,34 @@ def content():
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def config(r):
-    return Response(
-        {
-            **brand(),
-            "csrf": get_token(r),
-            "maps": os.getenv("MAPS_KEY", ""),
-            "assets": {
-                x.slug: Asset(x.image).data
-                for x in live().filter(kind="settings").select_related("image")
-                if x.image and not x.image.hidden
-            },
-            "user": profile(r.user) if r.user.is_authenticated else None,
-        }
-    )
+    return Response(public_settings())
+
+
+def public_settings():
+    return {
+        **brand(),
+        "maps": os.getenv("MAPS_KEY", ""),
+        "assets": {
+            x.slug: Asset(x.image).data
+            for x in live().filter(kind="settings").select_related("image")
+            if x.image and not x.image.hidden
+        },
+    }
+
+
+@extend_schema(responses=dict)
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def session(r):
+    get_token(r)
+    return Response({"user": profile(r.user) if r.user.is_authenticated else None})
+
+
+def public_bundle():
+    return {
+        "items": Content(content().exclude(kind="settings"), many=True).data,
+        "people": list(public_people()),
+    }
 
 
 @extend_schema(request=dict, responses=dict)
@@ -75,16 +90,17 @@ def public(r, kind=None, slug=None):
     if r.GET.get("order") in ["title", "-starts", "starts"]:
         items = items.order_by(r.GET["order"])
     if kind:
-        offset = max(0, int(r.GET.get("page", "1")) - 1) * 30
+        raw = r.GET.get("page", "1")
+        if not raw.isdecimal() or len(raw) > 6 or int(raw) < 1:
+            raise ValidationError("Invalid page number.")
+        offset = (int(raw) - 1) * 30
         return Response(
             {
                 "count": items.count(),
                 "items": Content(items[offset : offset + 30], many=True).data,
             }
         )
-    return Response(
-        {"items": Content(items, many=True).data, "people": list(public_people())}
-    )
+    return Response(public_bundle())
 
 
 @extend_schema(request=dict, responses=dict)
@@ -97,7 +113,7 @@ def contact(r):
         raise ValidationError("Invalid form.")
     s = Contact(data=r.data)
     s.is_valid(raise_exception=True)
-    s.save()
+    s.save(user=r.user if r.user.is_authenticated else None)
     return Response({"ok": True}, 201)
 
 
@@ -105,6 +121,10 @@ def contact(r):
 @api_view(["GET", "PATCH", "POST", "DELETE"])
 def me(r, action=None, id=None):
     u = r.user
+    if action not in (None, "export", "events", "apply") or (
+        action == "export" and r.method != "GET"
+    ):
+        raise ValidationError("Unknown account operation.")
     if action == "events" and id and r.method in ["POST", "DELETE"]:
         if r.method == "POST" and r.data.get("medical") is not True:
             raise ValidationError("Acknowledge the health notice.")
@@ -120,6 +140,8 @@ def me(r, action=None, id=None):
         )
         return Response(s.data, 201)
     if r.method == "PATCH":
+        if not all(isinstance(r.data.get(k, ""), str) for k in ["name", "bio"]):
+            raise ValidationError("Expected text.")
         name = r.data.get("name", "").strip()
         bio = r.data.get("bio", "").strip()
         if not 1 <= len(name) <= 100 or len(bio) > 1000:
@@ -135,7 +157,9 @@ def me(r, action=None, id=None):
                 **account(u),
                 "guardian": u.guardian,
                 "messages": list(
-                    Message.objects.filter(email=u.email).values("body", "created")
+                    Message.objects.filter(user=u).values(
+                        "name", "email", "body", "created"
+                    )
                 ),
             },
             headers={"Content-Disposition": "attachment; filename=account.json"},
@@ -150,7 +174,14 @@ def listing(section):
                 "Members": User.objects.filter(role="member").count(),
                 "Published": live().count(),
                 "Samples": live().filter(sample=True).count(),
-                "Default images": Media.objects.filter(slot__isnull=False).count(),
+                "Default images": Media.objects.filter(
+                    slot__isnull=False,
+                    hidden=False,
+                    category="Starter",
+                    entries__deleted=False,
+                )
+                .distinct()
+                .count(),
             },
             "recent": list(
                 Audit.objects.order_by("-created").values("action", "created")[:8]
@@ -198,6 +229,19 @@ def listing(section):
 @api_view(["GET", "POST", "PATCH", "DELETE"])
 def manage(r, section, id=None):
     allowed(r.user, section)
+    if section not in [
+        *KINDS,
+        "overview",
+        "members",
+        "staff",
+        "applications",
+        "athletes",
+        "registrations",
+        "media",
+        "messages",
+        "audit",
+    ]:
+        raise ValidationError("Unknown section.")
     if r.method == "GET":
         return Response(listing(section))
     with transaction.atomic():
@@ -214,6 +258,10 @@ def change(r, section, id):
         return
     if section == "media":
         m = get_object_or_404(Media.objects.select_for_update(), pk=id) if id else None
+        if m and m.entries.filter(kind="settings").exists():
+            allowed(r.user, "settings")
+        if m and m.status == "processing" and "upload" in r.FILES:
+            raise ValidationError("Wait for processing.")
         if r.method == "DELETE" and m:
             if m.entries.exists() or m.additional.exists() or m.status == "processing":
                 raise ValidationError("Remove references or wait for processing.")
@@ -246,6 +294,10 @@ def change(r, section, id):
             obj.save()
             return
         data = {**d, "kind": section}
+        if not obj and not data.get("title"):
+            raise ValidationError("Enter a title.")
+        if not data.get("slug") and obj:
+            data["slug"] = obj.slug
         if not obj and not data.get("slug"):
             data["slug"] = slugify(d.get("title", ""))
         if data.pop("restore", False) and obj:
@@ -286,6 +338,6 @@ def change(r, section, id):
             u.active = d["active"] is True
         if "approved" in d:
             u.approved = d["approved"] is True and u.consent and (u.age or 0) >= 18
-        u.revoke()
+        u.revoke("active", "approved", "role")
         return
     raise PermissionDenied()

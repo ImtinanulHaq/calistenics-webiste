@@ -8,6 +8,7 @@ from apps.core import views as v
 
 urlpatterns = [
     path("health/", v.health),
+    path("api/v1/auth/session/", v.session),
     path("api/v1/auth/<slug:action>/", authentication),
     path("api/v1/site-config/", v.config),
     path("api/v1/content/", v.public),

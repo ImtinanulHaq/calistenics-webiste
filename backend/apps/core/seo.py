@@ -3,10 +3,11 @@ import json
 import requests
 from django.conf import settings
 from django.http import HttpResponse
-from django.utils.html import escape
+from django.middleware.csrf import get_token
+from django.utils.html import escape, json_script
 
 from .models import brand, live
-from .views import public_people
+from .views import profile, public_bundle, public_people, public_settings
 
 PUBLIC = [
     "about",
@@ -136,7 +137,7 @@ def index(r, route=""):
             live().filter(kind="homepage", slug="hero").select_related("image").first()
         )
         if hero and hero.image and hero.image.small and not hero.image.hidden:
-            meta += f'<link rel="preload" as="image" fetchpriority="high" href="{hero.image.file.url}" imagesrcset="{hero.image.small.url} 720w, {hero.image.file.url} 2000w" imagesizes="(max-width:760px) 100vw, 62vw">'
+            meta += f'<link rel="preload" as="image" fetchpriority="high" href="{hero.image.file.url}" imagesrcset="{hero.image.small.url} 720w, {hero.image.file.url} 2000w" imagesizes="(max-width:500px) 320px, (max-width:760px) 100vw, 62vw">'
     if not valid or key in PRIVATE:
         meta += '<meta name="robots" content="noindex">'
     assets = {
@@ -175,6 +176,17 @@ def index(r, route=""):
         if local.is_file()
         else requests.get("http://proxy:9091/", timeout=4, allow_redirects=False).text
     )
+    if valid:
+        get_token(r)
+        initial = {
+            **public_settings(),
+            **public_bundle(),
+            "user": profile(r.user) if r.user.is_authenticated else None,
+        }
+        template = template.replace(
+            '<div id="root">',
+            str(json_script(initial, "initial-site")) + '<div id="root">',
+        )
     return HttpResponse(
         template.replace("</head>", meta + "</head>"), status=200 if valid else 404
     )

@@ -100,7 +100,7 @@ def attempt(r, data, action):
             elif not u:
                 return invalid
             u.set_password(password(data.get("new_password"), u.staff))
-            u.revoke()
+            u.revoke("password")
             c.delete()
             if c.purpose == "reset":
                 transaction.on_commit(
@@ -145,7 +145,7 @@ def attempt(r, data, action):
                 return invalid
             old = r.user.email
             r.user.email = c.email
-            r.user.revoke()
+            r.user.revoke("email")
             update_session_auth_hash(r, r.user)
             transaction.on_commit(
                 lambda: deliver.delay(
@@ -202,6 +202,7 @@ def auth(r, action):
         if not u.staff:
             return signed_in(r, u)
         if u.factor:
+            Challenge.objects.filter(email=u.email, purpose="totp").delete()
             c = Challenge.objects.create(
                 email=u.email, purpose="totp", payload={"version": str(u.version)}
             )
@@ -234,18 +235,20 @@ def auth(r, action):
         u.factor = r.session.pop("enroll")
         codes = [secrets.token_hex(8) for _ in range(10)]
         u.recovery = [digest(x) for x in codes]
-        u.revoke()
+        u.revoke("factor", "recovery")
         update_session_auth_hash(r, u)
         return {"codes": codes}
     if action == "password":
         u.set_password(password(d.get("new_password"), u.staff))
-        u.revoke()
+        u.revoke("password")
         update_session_auth_hash(r, u)
         return {"next": "account"}
     if action == "revoke":
         u.revoke()
     elif action == "delete" and not u.staff:
-        u.delete()
+        with transaction.atomic():
+            Challenge.objects.filter(email=u.email).delete()
+            u.delete()
     else:
         raise PermissionDenied()
     logout(r)

@@ -77,16 +77,26 @@ class Content(s.ModelSerializer):
             raise s.ValidationError("Cannot change type.")
         if get("link"):
             url = get("link")
+            try:
+                parsed = urlsplit(url)
+            except ValueError as exc:
+                raise s.ValidationError("Invalid address.") from exc
             if not (
-                re.fullmatch(r"/[\w/-]*", url)
+                re.fullmatch(r"/(?!/)[\w/-]*", url)
                 or (
-                    urlsplit(url).scheme == "https"
+                    parsed.scheme == "https"
                     and url.startswith("https://")
-                    and urlsplit(url).hostname
+                    and parsed.hostname
                     and not re.search(r"[\s\\]", url)
                 )
             ):
                 raise s.ValidationError("Use a local path or HTTPS address.")
+        if kind in ["navigation", "social"] and not get("link"):
+            raise s.ValidationError("Add a destination.")
+        if kind == "reels":
+            data["link"] = ""
+        if get("price") is not None and get("price") < 0:
+            raise s.ValidationError("Price cannot be negative.")
         if kind == "events" and (not get("starts") or not get("capacity")):
             raise s.ValidationError("Set the start time and capacity.")
         if get("location") and get("location").kind != "locations":
@@ -105,7 +115,11 @@ class Content(s.ModelSerializer):
                     raise s.ValidationError("Choose a processed image.")
         for k in ["title", "body", "steps", "details"]:
             if k in data:
-                data[k] = nh3.clean(data[k], tags=set())
+                import html
+
+                data[k] = html.unescape(nh3.clean(data[k], tags=set()))
+        if not get("title"):
+            raise s.ValidationError("Title required.")
         return data
 
     def to_representation(self, instance):

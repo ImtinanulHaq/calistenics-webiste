@@ -39,9 +39,12 @@ class User(AbstractBaseUser):
     def get_session_auth_hash(self):
         return self._get_session_auth_hash() + self.version.hex
 
-    def revoke(self):
+    def revoke(self, *fields):
         self.version = uuid.uuid4()
-        self.save()
+        if self._state.adding:
+            self.save(force_insert=True)
+        else:
+            self.save(update_fields=["version", *fields])
 
     class Meta:
         constraints = [models.UniqueConstraint(Lower("email"), name="unique_email")]
