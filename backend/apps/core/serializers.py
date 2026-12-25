@@ -4,9 +4,7 @@ from urllib.parse import urlsplit
 import nh3
 from rest_framework import serializers as s
 
-from apps.reels.validation import shortcode
-
-from .models import Application, Entry, Media, Message
+from .models import Entry, Media, Message
 from .routes import BUILT_IN, RESERVED
 
 
@@ -35,6 +33,8 @@ class Asset(s.ModelSerializer):
 class Content(s.ModelSerializer):
     image_data = Asset(source="image", read_only=True)
     extra_data = Asset(source="extras", many=True, read_only=True)
+    video_data = Asset(source="video", read_only=True)
+    has_pdf = s.BooleanField(read_only=True)
     reel = s.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
@@ -66,6 +66,13 @@ class Content(s.ModelSerializer):
             "extra_data",
             "reel",
             "shortcode",
+            "instagram",
+            "facebook",
+            "whatsapp",
+            "available",
+            "video",
+            "video_data",
+            "has_pdf",
         ]
         read_only_fields = ["original", "shortcode"]
 
@@ -108,8 +115,9 @@ class Content(s.ModelSerializer):
                 raise s.ValidationError("Use a local path or HTTPS address.")
         if kind in ["navigation", "social"] and not get("link"):
             raise s.ValidationError("Add a destination.")
-        if kind == "reels":
-            data["link"] = ""
+        from .validation import validate_entry
+
+        validate_entry(kind, data, get, self.instance)
         if get("price") is not None and get("price") < 0:
             raise s.ValidationError("Price cannot be negative.")
         if kind == "events" and (not get("starts") or not get("capacity")):
@@ -122,9 +130,7 @@ class Content(s.ModelSerializer):
             and get("capacity") < self.instance.registration_set.count()
         ):
             raise s.ValidationError("Capacity below registrations.")
-        if kind == "reels" and ("reel" in data or not self.instance):
-            data["shortcode"] = shortcode(data.pop("reel", ""))
-        if kind != "gallery":
+        if kind:
             for a in [get("image"), *data.get("extras", [])]:
                 if a and (a.status != "ready" or not a.file.name.endswith(".webp")):
                     raise s.ValidationError("Choose a processed image.")
@@ -148,43 +154,13 @@ class Content(s.ModelSerializer):
             def visible(asset):
                 return asset and not asset["hidden"] and asset["status"] == "ready"
 
+            out.pop("video", None)
+            if not visible(out["video_data"]):
+                out["video_data"] = None
             if not visible(out["image_data"]):
                 out["image_data"] = None
             out["extra_data"] = list(filter(visible, out["extra_data"]))
         return out
-
-
-class Join(s.ModelSerializer):
-    age = s.IntegerField(min_value=13, max_value=120)
-    phone = s.RegexField(r"^[+0-9 ()-]{7,24}$")
-
-    class Meta:
-        model = Application
-        fields = [
-            "id",
-            "name",
-            "age",
-            "phone",
-            "area",
-            "level",
-            "goals",
-            "medical",
-            "consent",
-            "guardian",
-            "status",
-            "created",
-        ]
-        read_only_fields = ["status"]
-
-    def validate(self, d):
-        if (
-            not d["medical"]
-            or not d["consent"]
-            or d["age"] != self.context["user"].age
-            or (d["age"] < 18 and not d.get("guardian"))
-        ):
-            raise s.ValidationError("Check age and consent.")
-        return d
 
 
 class Contact(s.ModelSerializer):

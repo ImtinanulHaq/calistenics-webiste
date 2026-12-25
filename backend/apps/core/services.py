@@ -3,11 +3,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.timezone import now
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from apps.accounts.tasks import deliver
-from config.jobs import dispatch
-
-from .models import Application, Entry, Registration, live
-from .serializers import Join
+from .models import Entry, Registration, live
 
 
 @transaction.atomic
@@ -34,31 +30,12 @@ def profile(user):
 
 def account(u):
     return profile(u) | {
-        "application": Join(Application.objects.filter(user=u).first()).data
-        if hasattr(u, "application")
-        else None,
         "events": list(
             Entry.objects.filter(registration__user=u).values(
                 "id", "title", "slug", "starts"
             )
         ),
     }
-
-
-@transaction.atomic
-def review(obj, status):
-    if status not in ["Approved", "Rejected", "Pending"]:
-        raise ValidationError("Check status.")
-    obj.status = status
-    obj.save()
-    transaction.on_commit(
-        lambda: dispatch(
-            deliver,
-            obj.user.email,
-            "Membership update",
-            "Application status is " + status + ".",
-        )
-    )
 
 
 def allowed(u, section):
@@ -68,7 +45,7 @@ def allowed(u, section):
         raise PermissionDenied()
     if section in [
         "members",
-        "applications",
+        "community",
         "messages",
         "settings",
         "navigation",

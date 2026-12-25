@@ -3,6 +3,7 @@ import os
 from django.core.cache import cache
 from django.core.validators import validate_email
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -16,14 +17,22 @@ from rest_framework.response import Response
 
 from apps.accounts.models import Audit, User
 from apps.accounts.security import audit, ip, limit, password
-from apps.accounts.tasks import deliver
 from apps.media_library.service import upload
-from config.jobs import dispatch
 
-from .models import KINDS, Application, Entry, Media, Message, Registration, brand, live
+from .documents import save_pdf
+from .models import (
+    KINDS,
+    Entry,
+    Media,
+    Message,
+    ProgramPDF,
+    Registration,
+    brand,
+    live,
+)
 from .routes import ERROR_PAGES, PRIVATE
-from .serializers import Asset, Contact, Content, Join
-from .services import account, allowed, profile, reserve, review
+from .serializers import Asset, Contact, Content
+from .services import account, allowed, profile, reserve
 
 
 def health(request):
@@ -32,14 +41,13 @@ def health(request):
     return JsonResponse({"healthy": True})
 
 
-def public_people():
-    return User.objects.filter(
-        age__gte=18, consent=True, approved=True, active=True, role="member"
-    ).values("id", "name", "bio")
-
-
 def content():
-    return live().select_related("image").prefetch_related("extras")
+    return (
+        live()
+        .select_related("image", "video")
+        .annotate(has_pdf=Exists(ProgramPDF.objects.filter(program=OuterRef("pk"))))
+        .prefetch_related("extras")
+    )
 
 
 @extend_schema(request=dict, responses=dict)
@@ -72,7 +80,6 @@ def session(r):
 def public_bundle():
     return {
         "items": Content(content().exclude(kind="settings"), many=True).data,
-        "people": list(public_people()),
     }
 
 
@@ -80,8 +87,6 @@ def public_bundle():
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def public(r, kind=None, slug=None):
-    if kind == "athletes":
-        return Response(list(public_people()))
     items = content().exclude(kind="settings")
     if kind:
         items = items.filter(kind=kind)
@@ -123,7 +128,7 @@ def contact(r):
 @api_view(["GET", "PATCH", "POST", "DELETE"])
 def me(r, action=None, id=None):
     u = r.user
-    if action not in (None, "export", "events", "apply") or (
+    if action not in (None, "export", "events") or (
         action == "export" and r.method != "GET"
     ):
         raise ValidationError("Unknown account operation.")
@@ -131,19 +136,6 @@ def me(r, action=None, id=None):
         if r.method == "POST" and r.data.get("medical") is not True:
             raise ValidationError("Acknowledge the health notice.")
         return Response(reserve(u, id, r.method == "DELETE"))
-    if action == "apply" and r.method == "POST":
-        if Application.objects.filter(user=u).exists():
-            raise ValidationError("Already submitted.")
-        s = Join(data=r.data, context={"user": u})
-        s.is_valid(raise_exception=True)
-        s.save(user=u)
-        dispatch(
-            deliver,
-            u.email,
-            "Application received",
-            "Your application is pending review.",
-        )
-        return Response(s.data, 201)
     if r.method == "PATCH":
         if not all(isinstance(r.data.get(k, ""), str) for k in ["name", "bio"]):
             raise ValidationError("Expected text.")
@@ -176,7 +168,7 @@ def listing(section):
     if section == "overview":
         return {
             "counts": {
-                "Members": User.objects.filter(role="member").count(),
+                "Members": live().filter(kind="community").count(),
                 "Published": live().count(),
                 "Samples": live().filter(sample=True).count(),
                 "Default images": Media.objects.filter(
@@ -192,21 +184,17 @@ def listing(section):
                 Audit.objects.order_by("-created").values("action", "created")[:8]
             ),
         }
-    if section in ["members", "staff", "athletes"]:
+    if section in ["members", "staff"]:
         users = (
             User.objects.filter(role="member")
             if section != "staff"
             else User.objects.exclude(role="member")
         )
-        if section == "athletes":
-            users = users.filter(age__gte=18, consent=True)
         return [profile(u) | {"active": u.active} for u in users]
     if section == "registrations":
         return list(
             Registration.objects.values("id", "user__name", "event__title", "created")
         )
-    if section == "applications":
-        return Join(Application.objects.all(), many=True).data
     if section == "messages":
         return Contact(Message.objects.all(), many=True).data
     if section == "audit":
@@ -223,6 +211,7 @@ def listing(section):
         ]
     return Content(
         Entry.objects.filter(kind=section)
+        .annotate(has_pdf=Exists(ProgramPDF.objects.filter(program=OuterRef("pk"))))
         .select_related("image")
         .prefetch_related("extras"),
         many=True,
@@ -239,7 +228,6 @@ def manage(r, section, id=None):
         "overview",
         "members",
         "staff",
-        "applications",
         "athletes",
         "registrations",
         "media",
@@ -268,7 +256,12 @@ def change(r, section, id):
         if m and m.status == "processing" and "upload" in r.FILES:
             raise ValidationError("Wait for processing.")
         if r.method == "DELETE" and m:
-            if m.entries.exists() or m.additional.exists() or m.status == "processing":
+            if (
+                m.entries.exists()
+                or m.videos.exists()
+                or m.additional.exists()
+                or m.status == "processing"
+            ):
                 raise ValidationError("Remove references or wait for processing.")
             from django.core.files.storage import default_storage
 
@@ -322,20 +315,17 @@ def change(r, section, id):
                 .values_list("pk", flat=True)
                 .first()
             )
+        pdf = data.pop("pdf", None)
         s = Content(obj, data=data, partial=bool(obj))
         s.is_valid(raise_exception=True)
-        s.save()
+        entry = s.save()
+        if pdf is not None:
+            save_pdf(entry, pdf)
         return s.data
     if section == "messages" and r.method == "DELETE":
         get_object_or_404(Message, pk=id).delete()
         return
-    if section == "applications":
-        review(
-            get_object_or_404(Application.objects.select_for_update(), pk=id),
-            d.get("status"),
-        )
-        return
-    if section in ["members", "staff", "athletes"]:
+    if section in ["members", "staff"]:
         if section == "staff" and not id:
             email = d.get("email", "").lower()
             validate_email(email)

@@ -8,7 +8,7 @@ http://127.0.0.1:9090 {
   X-Frame-Options DENY
   Referrer-Policy strict-origin-when-cross-origin
   Permissions-Policy "camera=(), microphone=(), geolocation=()"
-  {$CSP_HEADER} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src https://www.instagram.com https://www.google.com; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+  {$CSP_HEADER} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data: blob:; frame-src https://www.youtube-nocookie.com https://www.instagram.com https://www.google.com; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
  }
  encode zstd gzip
  request_body {

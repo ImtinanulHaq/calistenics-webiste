@@ -42,10 +42,12 @@ class Headers:
             return JsonResponse({"error": "File too large."}, status=413)
         response = self.next(request)
         host = settings.STORAGE_ORIGIN
-        response["Content-Security-Policy"] = (
+        response["Content-Security-Policy"] = response.get(
+            "Content-Security-Policy"
+        ) or (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-            f"img-src 'self' data: blob: {host}; media-src 'self' blob: {host}; "
-            "frame-src https://www.instagram.com https://www.google.com; "
+            f"img-src 'self' https://i.ytimg.com data: blob: {host}; media-src 'self' blob: {host}; "
+            "frame-src https://www.youtube-nocookie.com https://www.instagram.com https://www.google.com; "
             "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
         )
         response["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"

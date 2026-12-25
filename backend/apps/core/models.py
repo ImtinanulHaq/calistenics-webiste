@@ -35,7 +35,8 @@ KINDS = [
     "movements",
     "programs",
     "events",
-    "gallery",
+    "community",
+    "athletes",
     "reels",
     "shop",
     "locations",
@@ -73,6 +74,13 @@ class Entry(Record):
     capacity = models.PositiveIntegerField(null=True)
     location = models.ForeignKey("self", null=True, on_delete=models.PROTECT)
     price = models.DecimalField(max_digits=10, decimal_places=2, null=True)
+    instagram = models.URLField(blank=True, max_length=500)
+    facebook = models.URLField(blank=True, max_length=500)
+    whatsapp = models.CharField(blank=True, max_length=20)
+    available = models.BooleanField(default=False)
+    video = models.ForeignKey(
+        Media, on_delete=models.PROTECT, null=True, blank=True, related_name="videos"
+    )
     show_price = models.BooleanField(default=False)
 
     class Meta:
@@ -81,6 +89,11 @@ class Entry(Record):
         ]
         indexes = [models.Index(fields=["kind", "published", "deleted"])]
         ordering = ["position", "title"]
+
+
+class ProgramPDF(models.Model):
+    program = models.OneToOneField(Entry, on_delete=models.CASCADE, primary_key=True)
+    data = models.BinaryField()
 
 
 class Application(Record):
@@ -122,12 +135,21 @@ class Seed(models.Model):
 
 
 def live():
-    return Entry.objects.filter(deleted=False, published=True)
+    return Entry.objects.filter(deleted=False, published=True, kind__in=KINDS)
 
 
 def brand():
     values = {item.slug: item.body for item in live().filter(kind="settings")}
     return {
         k: values.get(k) or os.getenv("BRAND_" + k.upper(), "")
-        for k in ["name", "location", "tagline", "contact", "copyright"]
+        for k in [
+            "name",
+            "location",
+            "tagline",
+            "contact",
+            "copyright",
+            "whatsapp",
+            "instagram",
+            "facebook",
+        ]
     }

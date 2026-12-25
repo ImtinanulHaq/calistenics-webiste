@@ -97,13 +97,12 @@ def upload(m, f):
         25000000 if video else 6000000
     ):
         raise ValidationError("Maximum 6 MB per image or 25 MB per video.")
-    if video and (
-        m.category != "gallery"
-        or not m.description
-        or m.entries.exclude(kind="gallery").exists()
-        or m.additional.exclude(kind="gallery").exists()
-    ):
-        raise ValidationError("Video needs a description and gallery category.")
+    if video and (not m.description or m.entries.exists() or m.additional.exists()):
+        raise ValidationError(
+            "Add a video description and use a separate file for covers."
+        )
+    if not video and m.videos.exists():
+        raise ValidationError("This file is used as a video.")
     check(f, ext)
     path = Path("/pending") / (uuid.uuid4().hex + ext)
     with path.open("wb") as out:
@@ -139,21 +138,28 @@ def process(pk, filename):
             ]
             info = json.loads(
                 subprocess.check_output(
-                    ["ffprobe", *opts, "-show_streams", "-of", "json", filename],
+                    [
+                        "ffprobe",
+                        *opts,
+                        "-show_streams",
+                        "-show_format",
+                        "-of",
+                        "json",
+                        filename,
+                    ],
                     timeout=20,
                 )
             )
-            if not any(
-                t["codec_type"] == "video"
-                and t["width"] * t["height"] <= (2073600 if inline else 8294400)
-                for t in [
-                    next(
-                        (s for s in info["streams"] if s["codec_type"] == "video"),
-                        {"codec_type": "none"},
-                    )
-                ]
+            stream = next(t for t in info["streams"] if t["codec_type"] == "video")
+            duration = float(info["format"]["duration"])
+            if not 0 < duration <= 180 or stream["width"] * stream["height"] > (
+                2073600 if inline else 8294400
             ):
                 raise ValueError
+            compatible = (
+                stream["codec_name"] == "h264" and stream["pix_fmt"] == "yuv420p"
+            )
+            audio = next((t for t in info["streams"] if t["codec_type"] == "audio"), {})
             name = uuid.uuid4().hex + ".mp4"
             output = path.with_name(name)
             subprocess.run(
@@ -169,16 +175,16 @@ def process(pk, filename):
                     "-map",
                     "0:a:0?",
                     "-c:v",
-                    "libx264",
+                    "copy" if compatible else "libx264",
                     "-threads",
                     "2",
                     "-c:a",
-                    "aac",
+                    "copy" if audio.get("codec_name") == "aac" else "aac",
                     "-movflags",
                     "+faststart",
                     str(output),
                 ],
-                timeout=22 if inline else 600,
+                timeout=55 if inline else 600,
                 check=True,
             )
             if inline and output.stat().st_size > 25000000:

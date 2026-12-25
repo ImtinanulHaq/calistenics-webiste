@@ -85,7 +85,7 @@ def attempt(r, data, action):
             )
             .first()
         )
-        if not c:
+        if not c or c.purpose == "signup":
             return invalid
         if action == "resend":
             if c.verified or c.purpose == "totp":
@@ -93,13 +93,9 @@ def attempt(r, data, action):
             return start(r, c.purpose, c.email, c.payload)
         u = User.objects.select_for_update().filter(email=c.email, active=True).first()
         if action == "finish":
-            if not c.verified or c.purpose not in ["signup", "reset"]:
+            if not c.verified or c.purpose != "reset":
                 return invalid
-            if c.purpose == "signup":
-                if u:
-                    return invalid
-                u = User(email=c.email, **c.payload)
-            elif not u:
+            if not u:
                 return invalid
             u.set_password(password(data.get("new_password"), u.staff))
             u.revoke("password")
@@ -131,7 +127,7 @@ def attempt(r, data, action):
             audit(r, "code rejected")
             return invalid
         audit(r, "verified " + c.purpose)
-        if c.purpose in ["signup", "reset"]:
+        if c.purpose == "reset":
             c.verified = True
             c.digest = ""
             c.save()
@@ -167,14 +163,7 @@ def auth(r, action):
     if action in ["signup", "reset", "email", "login"] and not email:
         raise ValidationError("Enter your email.")
     if action == "signup":
-        limit("signup" + ip(r), int(os.getenv("SIGNUP_LIMIT", "3")), 3600)
-        if not d.get("name") or not d.get("age"):
-            raise ValidationError("Name and age are required.")
-        if d["age"] < 18 and not d.get("guardian"):
-            raise ValidationError("Guardian consent required.")
-        return start(
-            r, action, email, {k: d[k] for k in ["name", "age", "guardian"] if k in d}
-        )
+        raise PermissionDenied("Public registration is closed.")
     if action == "reset":
         return start(r, action, email, {})
     if action == "login":

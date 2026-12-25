@@ -22,8 +22,8 @@ class Command(BaseCommand):
                     id text PRIMARY KEY, hits integer NOT NULL, expires timestamptz NOT NULL)""")
                 from apps.core.models import Seed
 
-                if not Seed.objects.filter(key="bootstrap/v1").exists():
+                if not Seed.objects.filter(key="bootstrap/v2").exists():
                     call_command("seed")
-                    Seed.objects.get_or_create(key="bootstrap/v1")
+                    Seed.objects.get_or_create(key="bootstrap/v2")
             finally:
                 cur.execute("SELECT pg_advisory_unlock(9832751)")

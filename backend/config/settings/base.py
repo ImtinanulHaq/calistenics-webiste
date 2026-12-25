@@ -95,7 +95,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "apps.accounts.security.error",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
-DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
 BREACH_CHECK = True
 AXES_LOCKOUT_CALLABLE = "apps.accounts.security.locked"
 CSRF_FAILURE_VIEW = "apps.accounts.security.denied"

@@ -42,7 +42,7 @@ def test_permissions(role):
     api = client(role)
     for section in KINDS + [
         "members",
-        "applications",
+        "community",
         "staff",
         "messages",
         "registrations",
@@ -54,7 +54,7 @@ def test_permissions(role):
         expect = role in ["admin", "owner", "editor"]
         if section in [
             "members",
-            "applications",
+            "community",
             "messages",
             "registrations",
             "audit",
@@ -130,43 +130,45 @@ def test_contact():
     )
 
 
-def test_profile():
-    a, b = client(), client(age=16)
-    data = {"name": "A", "bio": "Hello", "consent": True}
-    assert a.patch("/api/v1/me/", data, format="json").json()["consent"]
-    assert not b.patch("/api/v1/me/", data, format="json").json()["consent"]
-    assert not a.get("/api/v1/content/athletes/").json()
-    admin = client("admin")
-    u = User.objects.get(age=22, role="member")
+def test_manual_directories():
+    owner = client("owner")
+    guest = client("visitor")
+    assert client().post("/api/v1/me/apply/", {}, format="json").status_code == 400
+    assert owner.get("/api/v1/admin/applications/").status_code == 400
+    member = {"title": "Test", "category": "Beginner", "published": True}
+    url = "/api/v1/admin/community/"
+    assert owner.post(url, member, format="json").status_code == 200
+    assert guest.get("/api/v1/content/athletes/").json()["count"] == 0
     assert (
-        admin.patch(
-            f"/api/v1/admin/athletes/{u.pk}/", {"approved": True}, format="json"
-        ).status_code
-        == 200
+        owner.post("/api/v1/admin/athletes/", member, format="json").status_code == 400
     )
-    assert "email" not in a.get("/api/v1/content/athletes/").json()[0]
-    form = dict(
-        name="Test",
-        age=22,
-        area="test",
-        phone="00000000",
-        level="Beginner",
-        goals="training",
-        consent=True,
-        medical=True,
-    )
-    assert a.post("/api/v1/me/apply/", form, format="json").status_code == 201
-    assert a.post("/api/v1/me/apply/", form, format="json").status_code == 400
-    assert not b.get("/api/v1/me/export/").json()["application"]
-    assert (
-        admin.patch(
-            f"/api/v1/admin/applications/{u.application.pk}/",
-            {"status": "Approved"},
-            format="json",
-        ).status_code
-        == 200
-    )
-    assert a.get("/api/v1/me/").json()["application"]["status"] == "Approved"
+    asset = Media.objects.create(file="test.webp", status="ready", alt="test")
+    data = member | {
+        "image": str(asset.id),
+        "body": "Introduction",
+        "steps": "Planche",
+        "details": "About me",
+    }
+    assert owner.post("/api/v1/admin/athletes/", data, format="json").status_code == 200
+    assert guest.get("/api/v1/content/athletes/test/").json()["steps"] == "Planche"
+    assert guest.get("/api/v1/content/community/").json()["count"] == 1
+
+
+def test_pdf():
+    import base64
+
+    owner = client("owner")
+    url = "/api/v1/admin/programs/"
+    d = {"title": "A", "published": True, "pdf": "invalid"}
+    assert owner.post(url, d, format="json").status_code == 400
+    assert not Entry.objects.exists()
+    raw = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\nxref\nstartxref\n44\n%%EOF"
+    d["pdf"] = base64.b64encode(raw).decode()
+    result = owner.post(url, d, format="json").json()
+    link = "/api/v1/programs/a/pdf/"
+    assert client("visitor").get(link).content == raw
+    owner.patch(url + result["id"] + "/", {"published": False}, format="json")
+    assert client("visitor").get(link).status_code == 404
 
 
 def test_reel():
@@ -233,7 +235,7 @@ def test_upload_boundary(monkeypatch):
     monkeypatch.setenv("IMAGE_MB", "0")
     with pytest.raises(ValidationError, match="too large"):
         upload(Media(), SimpleUploadedFile("image.jpg", b"wrong"))
-    with pytest.raises(ValidationError, match="gallery"):
+    with pytest.raises(ValidationError, match="description"):
         upload(Media(category="other"), SimpleUploadedFile("image.mp4", b"wrong"))
 
 
@@ -282,3 +284,71 @@ def test_page_editor(settings, tmp_path):
         owner.patch(base + extra["id"] + "/", {"published": False}, format="json")
         assert visitor.get("/our-mission").status_code == 404
         assert b"/our-mission" not in visitor.get("/sitemap.xml").content
+
+
+def test_video_management():
+    a = client("owner")
+    link = "https://youtu.be/abcdefghijk"
+    meta = "/api/v1/video-metadata/"
+    assert client().post(meta, {"url": link}).status_code == 403
+    with patch("apps.core.validation.requests.get") as fetch:
+        fetch.return_value.json.return_value = {
+            "title": "Routine",
+            "author_name": "Coach",
+        }
+        assert a.post(meta, {"url": "https://other.example"}).status_code == 400
+        fetch.assert_not_called()
+        assert a.post(meta, {"url": link}).json()["title"] == "Routine"
+        ig = "https://www.instagram.com/reel/abc/"
+        assert a.post(meta, {"url": ig}).json()["thumbnail"] == ""
+        assert "instagram_oembed" in fetch.call_args.args[0]
+    base = "/api/v1/admin/reels/"
+    row = a.post(
+        base, {"title": "Sample", "link": link, "published": True}, format="json"
+    ).json()
+    assert row["category"] == "youtube"
+    path = base + row["id"] + "/"
+    assert a.patch(path, {"link": ig}, format="json").json()["category"] == "instagram"
+    clip = Media.objects.create(file="sample.mp4", status="ready", alt="clip")
+    assert a.patch(path, {"video": str(clip.pk)}, format="json").status_code == 400
+    assert (
+        a.patch(path, {"video": str(clip.pk), "link": ""}, format="json").json()[
+            "category"
+        ]
+        == "upload"
+    )
+    assert (
+        client("visitor")
+        .get("/api/v1/content/reels/sample/")
+        .json()["video_data"]["file"]
+        .endswith("mp4")
+    )
+
+
+def test_contact_fields_and_maps():
+    a = client("admin")
+    for slug, bad, good in [
+        ("whatsapp", "00", "+923000000000"),
+        ("instagram", "https://fake.org/", "https://instagram.com/profile"),
+        ("contact", "invalid", "a@example.org"),
+    ]:
+        data = {"title": slug, "published": True, "body": bad}
+        assert a.post("/api/v1/admin/settings/", data, format="json").status_code == 400
+        data["body"] = good
+        assert a.post("/api/v1/admin/settings/", data, format="json").status_code == 200
+        assert a.get("/api/v1/site-config/").json()[slug] == good
+    url = "/api/v1/admin/locations/"
+    assert (
+        a.post(
+            url, {"title": "Park", "link": "https://example.com/"}, format="json"
+        ).status_code
+        == 400
+    )
+    assert (
+        a.post(
+            url,
+            {"title": "Park", "link": "https://maps.app.goo.gl/example"},
+            format="json",
+        ).status_code
+        == 200
+    )

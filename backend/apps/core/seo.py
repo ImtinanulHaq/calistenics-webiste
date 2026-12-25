@@ -9,7 +9,7 @@ from django.utils.html import escape, json_script
 
 from .models import brand, live
 from .routes import BUILT_IN, DETAIL, PRIVATE, PUBLIC
-from .views import profile, public_bundle, public_people, public_settings
+from .views import profile, public_bundle, public_settings
 
 
 def origin(r):
@@ -38,7 +38,6 @@ def sitemap(r):
             .values_list("slug", flat=True)
         )
         + [f"{x.kind}/{x.slug}" for x in live().filter(kind__in=DETAIL)]
-        + ["athletes/" + str(u["id"]) for u in public_people()]
     )
     return HttpResponse(
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
@@ -60,11 +59,6 @@ def index(r, route=""):
     if len(parts) == 2 and key in DETAIL:
         item = live().filter(kind=key, slug=parts[1]).first()
         valid = bool(item)
-    if len(parts) == 2 and key == "athletes":
-        person = next((p for p in public_people() if str(p["id"]) == parts[1]), None)
-        valid = bool(person)
-        if person:
-            title = person["name"]
     if not valid:
         item = live().filter(kind="pages", slug="404").first()
         title = "Page not found"

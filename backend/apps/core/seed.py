@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 
 from apps.media_library.service import store_image
 
+from .editorial import COMMUNITY, FAQ, GUIDE, ORDER
 from .graphics import diagram
 from .models import Entry, Media, Seed
 
@@ -85,6 +86,9 @@ def seed():
         "tagline",
         "contact",
         "copyright",
+        "whatsapp",
+        "instagram",
+        "facebook",
         "logo",
         "favicon",
         "share",
@@ -96,6 +100,11 @@ def seed():
                 kind="settings",
                 slug=key,
                 title=key.title(),
+                body={
+                    "whatsapp": "+923098939584",
+                    "instagram": "https://www.instagram.com/your_community/",
+                    "facebook": "https://www.facebook.com/your_community/",
+                }.get(key, ""),
                 original=key,
                 image=media,
                 published=True,
@@ -110,7 +119,6 @@ def seed():
             "Community",
             "Shop",
             "Athletes",
-            "Gallery",
             "Reels",
             "Locations",
             "FAQ",
@@ -155,16 +163,9 @@ def seed():
         ),
         ("athletes", "Athletes", "Public profiles appear here with permission.", None),
         ("events", "Events & workshops", "No dates announced yet.", 34),
-        ("gallery", "Gallery", "Training inspiration", None),
         ("shop", "Coming soon", "Equipment and apparel previews.", None),
         ("locations", "Training locations", "Confirmed spots will appear here.", 0),
         ("faq", "Common questions", "", None),
-        (
-            "join",
-            "Join the community.",
-            "Create an account, then send a membership application.",
-            22,
-        ),
     ]
     asset("slide-two", 30)
     asset("slide-three", 1)
@@ -189,7 +190,6 @@ def seed():
             "about",
             "calisthenics",
             "community",
-            "join",
             "locations",
             "events",
             "faq",
@@ -200,9 +200,7 @@ def seed():
         ]:
             add(
                 "pages",
-                {"join": "Join us", "community": "Community", "about": "About us"}.get(
-                    k, t
-                ),
+                {"community": "Community", "about": "About us"}.get(k, t),
                 b,
                 n if n else 0,
                 k,
@@ -216,11 +214,9 @@ def seed():
     for slug, title in {
         "skills": "Skills library",
         "programs": "Training programs",
-        "gallery": "Gallery",
         "shop": "Shop · Coming Soon",
         "contact": "Contact us",
         "login": "Sign in",
-        "signup": "Create account",
         "forgot-password": "Reset password",
         "reset-password": "Set password",
         "verify-otp": "Verify code",
@@ -380,15 +376,6 @@ def seed():
             sample=True,
             position=i,
         )
-    for i, n in enumerate([34, 19, 23, 7]):
-        add(
-            "gallery",
-            photos[str(n)]["alt"],
-            num=n,
-            category="Training",
-            position=i,
-            sample=True,
-        )
     for i, name in enumerate(
         ["Parallettes", "Pull-up bars", "Resistance bands", "Apparel", "Accessories"]
     ):
@@ -402,8 +389,56 @@ def seed():
             sample=True,
             details="Coming Soon",
         )
-    for i, line in enumerate(
-        [
+    for i, (title, body) in enumerate(FAQ):
+        add("faq", title, body, position=i)
+
+    if Seed.objects.get_or_create(key="community-release-v2")[1]:
+        # Archive obsolete records without deleting historical assets or people.
+        Entry.objects.filter(
+            kind__in=["pages", "homepage", "navigation", "seo"],
+            slug__in=["gallery", "join", "signup"],
+        ).update(kind="archive", published=False)
+        Entry.objects.filter(kind="gallery").update(kind="archive", published=False)
+        Entry.objects.filter(
+            kind="navigation",
+            link__in=["/join", "/login", "/account", "/signup", "/gallery"],
+        ).update(published=False)
+        Entry.objects.filter(kind="homepage", link="/join").update(
+            link="/community", details="Meet the community"
+        )
+        Entry.objects.filter(kind="homepage", slug="shop", title="Coming soon").update(
+            title="Equipment shop",
+            body="Browse training equipment and order directly from our team.",
+        )
+        Entry.objects.filter(
+            kind__in=["pages", "homepage"], slug="reels", title="From Instagram"
+        ).update(title="Reels & videos")
+        Entry.objects.filter(
+            kind="pages", slug="shop", title="Shop · Coming Soon"
+        ).update(title="Equipment shop", details=ORDER)
+        Entry.objects.filter(
+            kind="pages",
+            slug="community",
+            details="Training partners can share progress, practise skills and plan workshops. Respect every starting point.",
+        ).update(details=COMMUNITY)
+        Entry.objects.filter(
+            kind="pages",
+            slug="calisthenics",
+            details="Build strength, balance and coordination with little equipment. Learn the basic movements below.",
+        ).update(details=GUIDE)
+        Entry.objects.filter(
+            kind="shop", body="Illustrative image · Coming Soon"
+        ).update(
+            body="Contact the team for specifications and stock updates.", details=""
+        )
+        Entry.objects.filter(
+            kind="skills",
+            slug="planche",
+            steps="Planche lean\nTuck planche\nAdvanced tuck\nStraddle planche\nPlanche",
+        ).update(
+            steps="Planche Lean\nTuck Planche\nAdvanced Tuck Planche\nStraddle Planche\nFull Planche"
+        )
+        for line in [
             "Where do you train?|Check Locations for confirmed spots in Faisalabad.",
             "Can I start as a beginner?|Yes. The beginner plan includes assisted movements.",
             "Do I need equipment?|Start with floor movements. Pulling exercises need a secure bar.",
@@ -414,7 +449,11 @@ def seed():
             "Will my profile appear publicly?|Only adults who opt in and receive approval are listed.",
             "Can I buy equipment?|The shop is a preview only.",
             "How can I suggest a spot?|Send the details through Contact.",
-        ]
-    ):
-        title, body = line.split("|")
-        add("faq", title, body, position=i)
+        ]:
+            title, body = line.split("|")
+            row = Entry.objects.filter(kind="faq", slug=slugify(title), body=body)
+            updated = dict(FAQ).get(title)
+            if updated:
+                row.update(body=updated)
+            else:
+                row.update(kind="archive", published=False)
