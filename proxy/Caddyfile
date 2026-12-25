@@ -42,3 +42,7 @@ http://127.0.0.1:9090 {
   }
  }
 }
+http://:9091 {
+ root * /srv
+ file_server
+}

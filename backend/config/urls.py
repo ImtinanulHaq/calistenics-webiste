@@ -1,0 +1,22 @@
+from django.urls import path
+from django.conf import settings
+from drf_spectacular.views import SpectacularAPIView
+from apps.accounts.views import authentication
+from apps.core import views as v,seo
+
+urlpatterns=[
+ path('health/',v.health),
+ path('api/v1/auth/<slug:action>/',authentication),
+ path('api/v1/site-config/',v.config),
+ path('api/v1/content/',v.public),
+ path('api/v1/content/<slug:kind>/',v.public),
+ path('api/v1/content/<slug:kind>/<slug:slug>/',v.public),
+ path('api/v1/contact/',v.contact),
+ path('api/v1/me/',v.me),
+ path('api/v1/me/<slug:action>/',v.me),
+ path('api/v1/me/events/<uuid:id>/',v.me,{'action':'events'}),
+ path('api/v1/admin/<slug:section>/',v.manage),
+ path('api/v1/admin/<slug:section>/<uuid:id>/',v.manage),
+ path('robots.txt',seo.robots),path('sitemap.xml',seo.sitemap)]
+if not settings.SESSION_COOKIE_SECURE: urlpatterns.append(path('api/v1/schema/',SpectacularAPIView.as_view()))
+urlpatterns.extend([path('',seo.index),path('<path:route>',seo.index)])

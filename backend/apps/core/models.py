@@ -1,0 +1,81 @@
+import uuid,os
+from django.db import models
+from apps.accounts.models import User
+
+class Record(models.Model):
+ id=models.UUIDField(primary_key=True,default=uuid.uuid4)
+ created=models.DateTimeField(auto_now_add=True)
+ updated=models.DateTimeField(auto_now=True)
+ class Meta:abstract=True
+
+class Media(Record):
+ file=models.FileField(blank=True)
+ small=models.FileField(blank=True)
+ alt=models.CharField(max_length=200)
+ description=models.CharField(max_length=600,blank=True)
+ category=models.CharField(max_length=60,blank=True)
+ slot=models.CharField(max_length=64,unique=True,null=True)
+ hidden=models.BooleanField(default=False)
+ status=models.CharField(max_length=20,default='processing')
+ x=models.PositiveSmallIntegerField(default=50)
+ y=models.PositiveSmallIntegerField(default=50)
+
+KINDS='homepage pages skills movements programs events gallery reels shop locations faq social navigation settings seo activities achievements'.split()
+class Entry(Record):
+ kind=models.CharField(max_length=20,choices=[(k,k) for k in KINDS])
+ slug=models.SlugField(max_length=100)
+ title=models.CharField(max_length=150)
+ body=models.TextField(blank=True,max_length=6000)
+ category=models.CharField(max_length=100,blank=True)
+ details=models.TextField(blank=True,max_length=4000)
+ steps=models.TextField(blank=True,max_length=4000)
+ link=models.CharField(max_length=500,blank=True)
+ shortcode=models.CharField(max_length=60,blank=True)
+ image=models.ForeignKey(Media,on_delete=models.PROTECT,null=True,related_name='entries')
+ extras=models.ManyToManyField(Media,blank=True,related_name='additional')
+ original=models.CharField(max_length=64,blank=True)
+ position=models.PositiveIntegerField(default=0)
+ sample=models.BooleanField(default=False)
+ featured=models.BooleanField(default=False)
+ published=models.BooleanField(default=False)
+ deleted=models.BooleanField(default=False)
+ starts=models.DateTimeField(null=True)
+ capacity=models.PositiveIntegerField(null=True)
+ location=models.ForeignKey('self',null=True,on_delete=models.PROTECT)
+ price=models.DecimalField(max_digits=10,decimal_places=2,null=True)
+ show_price=models.BooleanField(default=False)
+ class Meta:
+  constraints=[models.UniqueConstraint(fields=['kind','slug'],name='unique_route')]
+  indexes=[models.Index(fields=['kind','published','deleted'])]
+  ordering=['position','title']
+
+class Application(Record):
+ user=models.OneToOneField(User,on_delete=models.CASCADE)
+ name=models.CharField(max_length=100)
+ age=models.PositiveSmallIntegerField()
+ phone=models.CharField(max_length=24)
+ area=models.CharField(max_length=100)
+ level=models.CharField(max_length=24,choices=[(v,v) for v in ['Beginner','Intermediate','Advanced']])
+ goals=models.CharField(max_length=1200)
+ medical=models.BooleanField()
+ consent=models.BooleanField()
+ guardian=models.CharField(max_length=255,blank=True)
+ status=models.CharField(max_length=12,default='Pending')
+
+class Registration(Record):
+ user=models.ForeignKey(User,on_delete=models.CASCADE)
+ event=models.ForeignKey(Entry,on_delete=models.PROTECT)
+ class Meta:constraints=[models.UniqueConstraint(fields=['user','event'],name='one_seat')]
+
+class Message(Record):
+ name=models.CharField(max_length=100)
+ email=models.EmailField()
+ body=models.CharField(max_length=2000)
+
+class Seed(models.Model):
+ key=models.CharField(max_length=150,primary_key=True)
+
+def live():return Entry.objects.filter(deleted=False,published=True)
+def brand():
+ values={item.slug:item.body for item in live().filter(kind='settings')}
+ return {k:values.get(k) or os.getenv('BRAND_'+k.upper(),'') for k in ['name','location','tagline','contact','copyright']}
