@@ -71,7 +71,7 @@ export async function loadSite(): Promise<Site> {
   return { ...config, ...content, ...session }
 }
 export function upload(path: string, data: FormData, progress: (n: number) => void) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<{id:string;status:string}>((resolve, reject) => {
     const req = new XMLHttpRequest()
     req.open('POST', '/api/v1/' + path + '/')
     req.setRequestHeader('X-CSRFToken', csrf())
@@ -79,7 +79,7 @@ export function upload(path: string, data: FormData, progress: (n: number) => vo
     req.responseType = 'json'
     req.onload = () =>
       req.status >= 200 && req.status < 300 && req.response
-        ? resolve()
+        ? resolve(req.response)
         : reject(requestError(req.status, req.response, req.getResponseHeader('Retry-After')))
     req.timeout = 300000
     req.ontimeout = () =>

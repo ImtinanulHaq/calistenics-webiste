@@ -1,25 +1,23 @@
 import { PageCopy } from '../components/PageCopy'
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Contacts } from '../components/Directory'
 import { z } from 'zod'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, useSite } from '../services/api'
 import { ButtonLink, Photo, MapView } from '../components/Common'
 import type { User } from '../types'
-import { warning } from './Public'
 
 type Result = { next?: string; purpose?: string; codes?: string[]; secret?: string }
 type Data = Record<string, string | boolean>
-type Me = User & { application?: { status: string }; events: { title: string; id: string }[] }
+type Me = User & { events: { title: string; id: string }[] }
 const labels: Record<string, string> = {
-  signup: 'Create account',
   login: 'Sign in',
   'forgot-password': 'Reset password',
   'reset-password': 'Set password',
   'verify-otp': 'Verify code',
   contact: 'Contact us',
-  join: 'Join us',
+
   account: 'My account',
 }
 const actions: Record<string, string> = {
@@ -62,7 +60,7 @@ export default function Member({ page }: { page: string }) {
     { user, items } = site
   const query = useQueryClient(),
     nav = useNavigate()
-  const { register, watch } = useForm<Data>()
+
   const [error, fail] = useState(''),
     [note, say] = useState(''),
     [busy, wait] = useState(false)
@@ -71,15 +69,13 @@ export default function Member({ page }: { page: string }) {
   const [count, tick] = useState(60)
   const purpose = sessionStorage.getItem('purpose')
   const totp = purpose === 'totp'
-  const join = page === 'join',
-    account = page === 'account',
-    signup = page === 'signup',
+  const account = page === 'account',
     contact = page === 'contact',
     verify = page === 'verify-otp'
   const { data: me } = useQuery({
     queryKey: ['me', user?.id],
     queryFn: () => api<Me>('me'),
-    enabled: !!user && (account || join),
+    enabled: !!user && account,
   })
   useEffect(() => {
     if (verify && count > 0) {
@@ -96,8 +92,7 @@ export default function Member({ page }: { page: string }) {
         throw Error('Enter a valid email.')
       if (action === 'cancel') await api('me/events/' + data.id, {}, 'DELETE')
       else if (action === 'profile') await api('me', data, 'PATCH')
-      else if (action === 'contact' || action === 'apply')
-        await api(action === 'apply' ? 'me/apply' : 'contact', data)
+      else if (action === 'contact') await api('contact', data)
       else {
         const result = await api<Result>('auth/' + action, data)
         if (result.purpose) sessionStorage.setItem('purpose', result.purpose)
@@ -194,27 +189,6 @@ export default function Member({ page }: { page: string }) {
       <input name="name" autoComplete="name" maxLength={100} defaultValue={user?.name} required />
     </label>
   )
-  const age = (
-    <label>
-      Age
-      <input
-        type="number"
-        min={13}
-        max={120}
-        {...register('age')}
-        defaultValue={join ? user?.age : undefined}
-        readOnly={join}
-        required
-      />
-    </label>
-  )
-  const guardian = Number(join ? user?.age : watch('age')) > 0 &&
-    Number(join ? user?.age : watch('age')) < 18 && (
-      <label>
-        Guardian name, contact and consent confirmation
-        <input name="guardian" required maxLength={255} />
-      </label>
-    )
   const honeypot = (
     <input className="trap" name="website" tabIndex={-1} autoComplete="off" aria-hidden />
   )
@@ -228,14 +202,6 @@ export default function Member({ page }: { page: string }) {
       {note && <p role="status">{note}</p>}
     </>
   )
-  const signIn = (
-    <div className="buttons">
-      <ButtonLink to="/signup">Create account</ButtonLink>
-      <ButtonLink to="/login" outline>
-        Sign in
-      </ButtonLink>
-    </div>
-  )
   const story = items.find((i) => i.kind === 'pages' && i.slug === page)
   if (account)
     return (
@@ -243,7 +209,7 @@ export default function Member({ page }: { page: string }) {
         <h1>{story?.title || 'My account'}</h1>
         <PageCopy page={story} image />
         {!user ? (
-          signIn
+          <ButtonLink to="/account">Sign in</ButtonLink>
         ) : (
           <>
             {status}
@@ -268,20 +234,8 @@ export default function Member({ page }: { page: string }) {
                       Bio, skills, achievements and Instagram
                       <textarea name="bio" defaultValue={user.bio} maxLength={1000} />
                     </label>
-                    {user.age >= 18 && (
-                      <label>
-                        <input name="consent" type="checkbox" defaultChecked={user.consent} />{' '}
-                        Publish my profile after staff approval
-                      </label>
-                    )}
                   </>,
                   'Save profile',
-                )}
-                <h2>Membership</h2>
-                {me?.application ? (
-                  <p>{me.application.status}</p>
-                ) : (
-                  <ButtonLink to="/join">Apply to join</ButtonLink>
                 )}
                 <h2>My events</h2>
                 {me?.events.length ? (
@@ -359,22 +313,9 @@ export default function Member({ page }: { page: string }) {
         <div className="eyebrow">{site.location}</div>
         <h1>{story?.title || labels[page]}</h1>
         <PageCopy page={story} image={contact || verify} />
-        {join && (
-          <p>
-            Membership is separate from your account. Verify your email, then submit the
-            application.
-          </p>
-        )}
         {contact && (
           <>
-            <p>{site.contact}</p>
-            {items
-              .filter((i) => i.kind === 'social')
-              .map((x) => (
-                <a key={x.id} href={x.link}>
-                  {x.title}
-                </a>
-              ))}
+            <Contacts />
             {items
               .filter((i) => i.kind === 'locations')
               .map((i) => (
@@ -402,84 +343,32 @@ export default function Member({ page }: { page: string }) {
       </div>
       <div>
         {status}
-        {join ? (
-          !user ? (
-            signIn
-          ) : me?.application ? (
-            <p>Application · {me.application.status}</p>
-          ) : (
-            form(
-              'apply',
+        {contact
+          ? form(
+              'contact',
               <>
                 {name}
-                {age}
-                {guardian}
+                {email}
+                {honeypot}
                 <label>
-                  Phone
-                  <input name="phone" type="tel" required />
-                </label>
-                <label>
-                  Area of Faisalabad
-                  <input name="area" required />
-                </label>
-                <label>
-                  Experience
-                  <select name="level">
-                    <option>Beginner</option>
-                    <option>Intermediate</option>
-                    <option>Advanced</option>
-                  </select>
-                </label>
-                <label>
-                  Goals
-                  <textarea name="goals" required />
-                </label>
-                <p>{warning}</p>
-                <label>
-                  <input name="medical" type="checkbox" required /> I understand the health risks.
-                </label>
-                <label>
-                  <input name="consent" type="checkbox" required /> I agree to the terms and data
-                  use.
+                  Message
+                  <textarea name="body" required maxLength={2000} />
                 </label>
               </>,
-              'Submit application',
+              'Send message',
             )
-          )
-        ) : contact ? (
-          form(
-            'contact',
-            <>
-              {name}
-              {email}
-              {honeypot}
-              <label>
-                Message
-                <textarea name="body" required maxLength={2000} />
-              </label>
-            </>,
-            'Send message',
-          )
-        ) : (
-          form(
-            actions[page] || page,
-            <>
-              {honeypot}
-              {signup && name}
-              {!verify && page !== 'reset-password' && email}
-              {signup && (
-                <>
-                  {age}
-                  {guardian}
-                </>
-              )}
-              {page === 'login' && pwd}
-              {verify && <Otp totp={totp} />}
-              {page === 'reset-password' && nextPwd}
-            </>,
-            signup || page === 'forgot-password' ? 'Send code' : labels[page],
-          )
-        )}
+          : form(
+              actions[page] || page,
+              <>
+                {honeypot}
+
+                {!verify && page !== 'reset-password' && email}
+                {page === 'login' && pwd}
+                {verify && <Otp totp={totp} />}
+                {page === 'reset-password' && nextPwd}
+              </>,
+              page === 'forgot-password' ? 'Send code' : labels[page],
+            )}
         {verify && !totp && (
           <button className="action" disabled={busy || count > 0} onClick={() => run('resend')}>
             Resend code {count > 0 ? 'in ' + count + 's' : ''}
@@ -490,12 +379,9 @@ export default function Member({ page }: { page: string }) {
             <Link className="action" to="/forgot-password">
               Forgot password?
             </Link>
-            <Link className="action" to="/signup">
-              Create account
-            </Link>
           </div>
         )}
-        {(signup || page === 'forgot-password') && (
+        {page === 'forgot-password' && (
           <Link className="action" to="/login">
             Back to sign in
           </Link>

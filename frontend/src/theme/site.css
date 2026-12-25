@@ -988,3 +988,325 @@ iframe {
     padding: 2px 5px;
   }
 }
+
+/* Public controls and directories */
+.themeSwitch {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--alt);
+  border: 1px solid var(--line);
+  flex: none;
+}
+.themeSwitch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 35px;
+  border-radius: 40px;
+  padding: 0 10px;
+  color: var(--muted);
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+.themeSwitch button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+.themeSwitch button:hover:not([aria-pressed='true']) {
+  background: var(--surface);
+  color: var(--link);
+}
+.themeSwitch span {
+  display: none;
+  font-size: 13px;
+}
+.bar .brand {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.03;
+}
+.bar .brand img {
+  flex: none;
+}
+.bar .tools {
+  flex: none;
+}
+@media (min-width: 1450px) {
+  .themeSwitch button[aria-pressed='true'] span {
+    display: inline;
+  }
+}
+@media (max-width: 540px) {
+  .themeSwitch button {
+    padding: 0;
+    width: 32px;
+    height: 34px;
+  }
+  .bar .brand {
+    font-size: clamp(16px, 4.7vw, 23px);
+  }
+  .bar .tools .mobile {
+    width: 36px;
+  }
+}
+.progression {
+  margin: 24px 0;
+  display: grid;
+  gap: 10px;
+  counter-reset: step;
+}
+.progression li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 13px 16px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 18px;
+  font-weight: 600;
+}
+.progression li span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--alt);
+  font: 500 15px var(--mono);
+}
+.progression li:not(:last-child):after {
+  content: '';
+  position: absolute;
+  left: 35px;
+  top: calc(100% - 10px);
+  height: 30px;
+  width: 2px;
+  background: var(--gold);
+  z-index: 1;
+}
+.progression li:last-child {
+  background: var(--primary);
+  color: var(--on);
+}
+.progression li:last-child span {
+  background: var(--bg);
+  color: var(--text);
+}
+.skillTags,
+.memberCount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 14px;
+}
+.skillTags span,
+.skillTags button,
+.stock {
+  display: inline-block;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--link);
+  font-weight: 600;
+  background: var(--bg);
+}
+.skillTags button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on);
+}
+.memberCount {
+  gap: 14px;
+  margin: 36px 0 22px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.memberCount strong {
+  font: 700 46px var(--display);
+  color: var(--link);
+}
+.memberCount h2 {
+  font-size: clamp(26px, 3vw, 44px);
+  margin: 0;
+}
+.collection:is(.community, .athletes, .shop, .events, .reels, .locations) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  align-items: stretch;
+}
+.collection:is(.community, .athletes, .shop, .events) .tile,
+.film {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 0;
+}
+.collection:is(.community, .athletes, .shop, .events) .tileText,
+.filmCopy {
+  padding: 18px;
+  margin: 0;
+}
+.collection.community .tile > p {
+  padding: 0 18px 16px;
+  margin: 0;
+}
+.collection:is(.community, .athletes) .thumb {
+  aspect-ratio: 1;
+}
+.collection:is(.community, .athletes, .shop) img,
+.feature.athletes img {
+  filter: none;
+}
+.feature.athletes img {
+  aspect-ratio: 4/5;
+  object-fit: cover;
+}
+.feature img {
+  width: 100%;
+  margin-bottom: 16px;
+  border-radius: 8px;
+}
+.collection :is(.tileText, .filmCopy) small,
+.stock {
+  font: 500 13px var(--mono);
+  color: var(--link);
+}
+.contactBlock {
+  margin: 18px 0 30px;
+}
+.contactBlock .buttons {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.contactBlock .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  font-size: 15px;
+}
+.collection.locations .panel {
+  padding: 16px;
+}
+.collection.locations .thumb {
+  margin-bottom: 16px;
+}
+.player {
+  aspect-ratio: 16/10;
+  position: relative;
+  background: #101215;
+  color: #fff;
+}
+.player :is(button, video, iframe, img) {
+  width: 100%;
+  height: 100%;
+  display: block;
+  position: absolute;
+  inset: 0;
+  max-height: none;
+}
+.player button img,
+.player button video {
+  object-fit: cover;
+}
+.player button span {
+  position: absolute;
+  bottom: 16px;
+  left: 18px;
+}
+.player svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  color: var(--ink);
+  fill: currentColor;
+  padding: 12px;
+  background: var(--gold);
+  border-radius: 50%;
+}
+.page .reading {
+  max-width: 72ch;
+  margin: 30px 0;
+}
+.reading h3 {
+  font-size: clamp(26px, 2.2vw, 36px);
+  margin-bottom: 10px;
+}
+.reading p {
+  line-height: 1.68;
+}
+.page .guide {
+  display: block;
+}
+.page .guide .storyPhoto {
+  max-width: 72ch;
+  margin: 20px 0;
+}
+.mediaEdit {
+  margin: 20px 0;
+  padding: 16px;
+  background: var(--alt);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.mediaEdit canvas,
+.mediaEdit video {
+  display: block;
+  max-height: 320px;
+  max-width: 100%;
+  margin: auto;
+  border-radius: 6px;
+}
+.cropSliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+  gap: 12px;
+}
+.cropSliders input {
+  accent-color: var(--primary);
+  padding: 0;
+}
+.mediaEdit input[type='file'] {
+  font-size: 14px;
+}
+.mediaEdit input::file-selector-button {
+  font-weight: 600;
+  color: var(--link);
+  margin-right: 8px;
+}
+.dashboard,
+.adminRow,
+.film,
+.tile,
+.page {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .contactBlock .buttons {
+    align-items: stretch;
+  }
+  .contactBlock .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .mediaEdit {
+    padding: 10px;
+  }
+  dialog > div {
+    padding: 18px;
+  }
+  .memberCount {
+    gap: 9px;
+  }
+}

@@ -65,18 +65,15 @@ export default function App() {
                 )
               }
             />
-            {[
-              'login',
-              'signup',
-              'verify-otp',
-              'forgot-password',
-              'reset-password',
-              'account',
-              'join',
-              'contact',
-            ].map((k) => (
-              <Route key={k} path={'/' + k} element={<Member key={k} page={k} />} />
-            ))}
+            {['login', 'verify-otp', 'forgot-password', 'reset-password', 'account', 'contact'].map(
+              (k) => (
+                <Route
+                  key={k}
+                  path={'/' + k}
+                  element={<Member key={k} page={k === 'account' && !data.user ? 'login' : k} />}
+                />
+              ),
+            )}
             <Route path="*" element={<Public key={pathname} />} />
           </Routes>
         </Suspense>

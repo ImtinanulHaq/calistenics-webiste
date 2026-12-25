@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowDown, MapPin, ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Photo, ButtonLink, Collection, People } from '../components/Common'
+import { Photo, ButtonLink, Collection } from '../components/Common'
 import type { Item } from '../types'
 import { useSite } from '../services/api'
 function Hero({ item }: { item: Item }) {
@@ -28,7 +28,9 @@ function Hero({ item }: { item: Item }) {
           </h1>
           <p>{item.body}</p>
           <div className="buttons">
-            <ButtonLink to={item.link || '/join'}>{item.details || 'Join us'}</ButtonLink>
+            <ButtonLink to={item.link || '/community'}>
+              {item.details || 'Our community'}
+            </ButtonLink>
             <Link
               className="btn outlineBtn"
               to={
@@ -45,13 +47,11 @@ function Hero({ item }: { item: Item }) {
           <button
             className="scroll"
             onClick={(e) =>
-              e.currentTarget
-                .closest('section')
-                ?.nextElementSibling?.scrollIntoView({
-                  behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
-                    ? 'instant'
-                    : 'smooth',
-                })
+              e.currentTarget.closest('section')?.nextElementSibling?.scrollIntoView({
+                behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
+                  ? 'instant'
+                  : 'smooth',
+              })
             }
           >
             <ArrowDown size={17} /> Scroll to explore
@@ -80,7 +80,7 @@ function Hero({ item }: { item: Item }) {
   )
 }
 export default function Home() {
-  const { items, people } = useSite()
+  const { items } = useSite()
   return (
     <>
       {items
@@ -89,14 +89,13 @@ export default function Home() {
           const k = item.slug
           if (k === 'hero') return <Hero key={k} item={item} />
           const story =
-            ['about', 'calisthenics', 'community', 'join'].includes(k) ||
+            ['about', 'calisthenics', 'community'].includes(k) ||
             item.image_data ||
             ![
               'activities',
               'reels',
               'athletes',
               'events',
-              'gallery',
               'shop',
               'locations',
               'faq',
@@ -106,18 +105,16 @@ export default function Home() {
           const rows = items
             .filter((x) => x.kind === k && (!['skills', 'reels'].includes(k) || x.featured))
             .slice(0, 4)
-          if (!story && !rows.length && !(k === 'athletes' && people.length)) return null
+          if (!story && !rows.length) return null
           const action = (
             <Link className="action" to={k === 'activities' ? '/community' : item.link || '/about'}>
               {k === 'about'
                 ? 'Our story'
-                : k === 'join'
-                  ? 'Apply now'
-                  : k === 'calisthenics'
-                    ? 'Training basics'
-                    : k === 'community'
-                      ? 'Our community'
-                      : 'View ' + k}
+                : k === 'calisthenics'
+                  ? 'Training basics'
+                  : k === 'community'
+                    ? 'Our community'
+                    : 'View ' + k}
               <ArrowUpRight size={18} />
             </Link>
           )
@@ -147,7 +144,7 @@ export default function Home() {
                       </div>
                       {action}
                     </div>
-                    {k === 'athletes' ? <People /> : <Collection rows={rows} />}
+                    <Collection rows={rows} />
                   </>
                 )}
               </div>

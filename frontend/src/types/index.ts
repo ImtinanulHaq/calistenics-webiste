@@ -27,6 +27,13 @@ export type Item = {
   sample: boolean
   price: string
   shortcode: string
+  has_pdf: boolean
+  available: boolean
+  video?: string
+  video_data?: Asset
+  whatsapp: string
+  instagram: string
+  facebook: string
   published: boolean
   deleted: boolean
 }
@@ -49,5 +56,7 @@ export type Site = {
   user: User | null
   assets: Record<string, Asset>
   items: Item[]
-  people: Person[]
+  whatsapp: string
+  instagram: string
+  facebook: string
 }

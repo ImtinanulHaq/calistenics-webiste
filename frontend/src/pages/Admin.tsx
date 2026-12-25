@@ -1,3 +1,4 @@
+import { MediaEditor, VideoSource, readFile } from '../components/MediaEditor'
 import { PageCopy } from '../components/PageCopy'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -31,12 +32,12 @@ const sections: Record<string, string> = {
   movements: 'Movements',
   programs: 'Programs',
   athletes: 'Athletes',
-  members: 'Members',
-  applications: 'Join applications',
+  community: 'Community members',
+  members: 'Existing accounts',
   events: 'Events',
   registrations: 'Registrations',
-  gallery: 'Gallery',
-  reels: 'Reels',
+
+  reels: 'Reels & videos',
   shop: 'Shop',
   media: 'Media library',
   locations: 'Locations',
@@ -51,16 +52,18 @@ const sections: Record<string, string> = {
   audit: 'Audit log',
 }
 const restricted =
-  'members applications registrations messages settings social navigation seo audit athletes'.split(
+  'members community registrations messages settings social navigation seo audit athletes'.split(
     ' ',
   )
-const readOnly = 'applications members registrations messages audit athletes'.split(' ')
+const readOnly = 'members registrations messages audit'.split(' ')
 const fields: Record<string, string> = {
   skills: 'Prerequisites',
   events: 'Description',
   locations: 'Address',
   faq: 'Answer',
-  settings: 'Override value',
+  settings: 'Setting value',
+  athletes: 'Introduction',
+  community: 'Experience or achievements (optional)',
   seo: 'Meta description',
 }
 function title(row: Row) {
@@ -77,6 +80,10 @@ function Editor({
 }) {
   const query = useQueryClient(),
     { items } = useSite()
+  const [replacement, setReplacement] = useState<File>()
+  const [extra, addExtra] = useState<string[]>(row.extras || [])
+  const [attaching, block] = useState(false)
+  const [skills, unlock] = useState(row.steps || '')
   const [saving, setSaving] = useState(false)
   const [error, fail] = useState(''),
     [progress, update] = useState(0),
@@ -104,8 +111,16 @@ function Editor({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+  const directory = section === 'athletes' || section === 'community'
+  const pictures = assets.filter(
+    (a) => a.status === 'ready' && a.file?.split('?')[0].endsWith('.webp'),
+  )
+  const refresh = async () => {
+    await reloadAssets()
+    setDirty(true)
+  }
   function cancel() {
-    if (saving) return
+    if (saving || attaching) return
     if (!dirty || confirm('Discard unsaved changes?')) close()
   }
   function value(k: string) {
@@ -136,7 +151,7 @@ function Editor({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (saving || loadingAssets || assetError) return
+    if (saving || attaching || loadingAssets || assetError) return
     setSaving(true)
     fail('')
     const form = new FormData(e.currentTarget)
@@ -145,7 +160,8 @@ function Editor({
       if (media) {
         if (!form.get('x')) form.set('x', '50')
         if (!form.get('y')) form.set('y', '50')
-        if (!(form.get('upload') as File).size) form.delete('upload')
+        if (replacement) form.set('upload', replacement)
+        else if (!row.id) throw Error('Choose a valid file and wait for preview.')
         form.set('hidden', String(form.has('hidden')))
         await upload(path, form, update)
       } else {
@@ -155,7 +171,18 @@ function Editor({
           data[c.name] = c.checked
         if (!staff) {
           data.image = image || null
-          data.extras = form.getAll('extras').map(String)
+          data.extras = extra
+          if (section === 'reels') data.video = data.video || null
+          if (section === 'programs') {
+            const file = form.get('document') as File
+            delete data.document
+            if (file?.size) {
+              if (file.size > 5000000 || !file.name.toLowerCase().endsWith('.pdf'))
+                throw Error('Choose a PDF up to 5 MB.')
+              data.pdf = await readFile(file)
+            } else if (form.has('remove_pdf')) data.pdf = ''
+            delete data.remove_pdf
+          }
           for (const field of ['starts', 'capacity', 'location', 'price'])
             if (data[field] === '') data[field] = null
           if (data.starts) data.starts = String(data.starts) + ':00+05:00'
@@ -188,19 +215,16 @@ function Editor({
             <Photo asset={row as Asset} />
             {input('alt', 'Alternative text', 'text', true)}
             {input('description', 'Description', 'textarea')}
-            {input('category', 'Category (use gallery for video)')}
+            {input('category', 'Category')}
             {input('x', 'Horizontal focal point · 0–100', 'number')}
             {input('y', 'Vertical focal point · 0–100', 'number')}
             {check('hidden', 'Hide from public pages')}
-            <label>
-              Upload or replace
-              <input
-                name="upload"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
-                required={!row.id}
-              />
-            </label>
+            <MediaEditor
+              label="Upload or replace"
+              block={block}
+              library={setReplacement}
+              required={!row.id}
+            />
             <label>
               <input type="checkbox" name="permission" value="yes" /> I have publication rights and
               guardian consent for minors.
@@ -228,14 +252,76 @@ function Editor({
           </>
         ) : (
           <>
-            {input('title', 'Title', 'text', true)}
-            {isPage && row.id ? (
+            {section === 'reels' && (
+              <VideoSource row={row} assets={assets} refresh={refresh} block={block} />
+            )}
+            {input('title', directory ? 'Name' : 'Title', 'text', true)}
+            {section === 'programs' && (
+              <fieldset className="mediaEdit">
+                <label>
+                  Program PDF · optional, up to 5 MB
+                  <input name="document" type="file" accept="application/pdf,.pdf" />
+                </label>
+                {row.has_pdf && check('remove_pdf', 'Remove attached PDF')}
+              </fieldset>
+            )}
+            {directory && (
+              <label>
+                Calisthenics level
+                <select required name="category" defaultValue={row.category || ''}>
+                  <option value="">Select level</option>
+                  {['Beginner', 'Intermediate', 'Advanced'].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {section === 'athletes' && (
+              <>
+                <label>
+                  Unlocked skills · one per line
+                  <textarea
+                    required
+                    name="steps"
+                    value={skills}
+                    onChange={(e) => unlock(e.target.value)}
+                  />
+                </label>
+                <div className="skillTags">
+                  {items
+                    .filter((i) => i.kind === 'skills')
+                    .map((i) => (
+                      <button
+                        type="button"
+                        key={i.id}
+                        aria-pressed={skills.split('\n').includes(i.title)}
+                        onClick={() => {
+                          setDirty(true)
+                          const list = skills.split('\n').filter(Boolean)
+                          unlock(
+                            (list.includes(i.title)
+                              ? list.filter((x) => x !== i.title)
+                              : [...list, i.title]
+                            ).join('\n'),
+                          )
+                        }}
+                      >
+                        {i.title}
+                      </button>
+                    ))}
+                </div>
+                {input('instagram', 'Instagram URL (optional)', 'url')}
+                {input('facebook', 'Facebook URL (optional)', 'url')}
+                {input('whatsapp', 'WhatsApp with country code (optional)')}
+              </>
+            )}
+            {(isPage || section === 'settings') && row.id ? (
               <p>Page address · /{row.slug}</p>
             ) : (
               input('slug', 'Slug · use lowercase letters and hyphens')
             )}
             {input('body', fields[section] || 'Description', 'textarea')}
-            {!isPage && (
+            {!isPage && !directory && !['settings', 'reels'].includes(section) && (
               <>
                 {input(
                   'category',
@@ -256,31 +342,24 @@ function Editor({
                 )}
               </>
             )}
-            {input(
-              'details',
-              labels
-                ? 'Primary button'
-                : section === 'skills'
-                  ? 'Common mistakes'
-                  : isPage
-                    ? 'Page content · separate sections with a blank line'
-                    : 'Details or badge',
-              'textarea',
-            )}
-            {isPage ? null : section === 'reels' ? (
-              <label>
-                Instagram Reel URL
-                <input
-                  required
-                  name="reel"
-                  defaultValue={
-                    row.shortcode ? 'https://www.instagram.com/reel/' + row.shortcode + '/' : ''
-                  }
-                />
-              </label>
-            ) : (
-              input('link', 'Link')
-            )}
+            {!['settings', 'community', 'reels'].includes(section) &&
+              input(
+                'details',
+                labels
+                  ? 'Primary button'
+                  : section === 'skills'
+                    ? 'Common mistakes'
+                    : isPage
+                      ? 'Page content · separate sections with a blank line'
+                      : section === 'athletes'
+                        ? 'About the athlete'
+                        : 'Details or badge',
+                'textarea',
+              )}
+            {!isPage &&
+              !directory &&
+              !['reels', 'settings'].includes(section) &&
+              input('link', section === 'locations' ? 'Google Maps link' : 'Link')}
             {section === 'events' && (
               <>
                 {input('starts', 'Start · Pakistan time', 'datetime-local', true)}
@@ -304,9 +383,18 @@ function Editor({
               <>
                 {input('price', 'Price in PKR')}
                 {check('show_price', 'Show price')}
+                {check('available', 'Available for orders')}
               </>
             )}
             {input('position', 'Display order', 'number')}
+            <MediaEditor
+              label={section === 'reels' ? 'Upload custom cover' : 'Upload image'}
+              block={block}
+              onAttach={async (id) => {
+                await refresh()
+                select(id)
+              }}
+            />
             <Photo asset={assets.find((a) => a.id === image)} />
             <label>
               Find media
@@ -316,7 +404,7 @@ function Editor({
               Change image
               <select value={image} onChange={(e) => select(e.target.value)}>
                 <option value="">No image</option>
-                {assets
+                {pictures
                   .filter(
                     (a) =>
                       a.id === image ||
@@ -341,10 +429,25 @@ function Editor({
                 Restore default
               </button>
             )}
+            {section === 'shop' && (
+              <MediaEditor
+                label="Upload another product image"
+                block={block}
+                onAttach={async (id) => {
+                  await refresh()
+                  addExtra((old) => [...old, id])
+                }}
+              />
+            )}
             <label>
               Extra images
-              <select name="extras" multiple defaultValue={row.extras || []}>
-                {assets.map((a) => (
+              <select
+                name="extras"
+                multiple
+                value={extra}
+                onChange={(e) => addExtra(Array.from(e.target.selectedOptions, (o) => o.value))}
+              >
+                {pictures.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.alt}
                   </option>
@@ -382,7 +485,7 @@ function Editor({
         )}
         {error && <p role="alert">{error}</p>}
         <div className="buttons">
-          <button disabled={saving || loadingAssets || !!assetError} className="btn">
+          <button disabled={saving || attaching || loadingAssets || !!assetError} className="btn">
             {saving ? 'Saving…' : 'Save'}
           </button>
           <button type="button" className="action" onClick={cancel}>
@@ -492,6 +595,12 @@ export default function Admin() {
           )}
         </div>
         {section === 'overview' && <PageCopy page={overview} image />}
+        {section === 'settings' && (
+          <p>
+            Edit WhatsApp, contact email and social profiles here. Replace sample addresses before
+            opening orders. Keep the setting keys unchanged.
+          </p>
+        )}
         {section === 'pages' && (
           <p>
             Change page titles, text and images here. Use Homepage for the home page and the
@@ -566,6 +675,14 @@ export default function Admin() {
                 <div>
                   {row.file && <Photo asset={row as Asset} />}
                   <strong>{title(row)}</strong>
+                  {section === 'settings' && <p>{row.body || row.slug}</p>}
+                  {row.image_data && <Photo asset={row.image_data} />}
+                  {section === 'settings' && (
+                    <p>
+                      Edit WhatsApp, contact email and social profiles here. Replace sample
+                      addresses before opening orders. Keep the setting keys unchanged.
+                    </p>
+                  )}
                   {section === 'pages' && (
                     <p>
                       {row.published && !row.deleted ? (
@@ -608,22 +725,6 @@ export default function Admin() {
                   {((row.kind && !row.deleted) || ['media', 'messages'].includes(section)) && (
                     <button onClick={() => change(row.id, undefined, 'Remove this record?')}>
                       Delete
-                    </button>
-                  )}
-                  {section === 'applications' &&
-                    ['Approved', 'Rejected', 'Pending'].map((v) => (
-                      <button
-                        key={v}
-                        onClick={() =>
-                          change(row.id, { status: v }, 'Set application to ' + v + '?')
-                        }
-                      >
-                        {v}
-                      </button>
-                    ))}
-                  {section === 'athletes' && (
-                    <button onClick={() => change(row.id, { approved: !row.approved })}>
-                      {row.approved ? 'Hide' : 'Approve'}
                     </button>
                   )}
                   {['staff', 'members'].includes(section) && row.id !== user?.id && (

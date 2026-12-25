@@ -15,7 +15,7 @@ afterEach(() => {
 })
 test('theme choice persists', () => {
   render(<Theme />)
-  fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'Dark' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Dark theme' }))
   expect(localStorage.getItem('theme')).toBe('Dark')
 })
 test('pasted code is numeric and six digits', () => {
@@ -39,16 +39,15 @@ function show(path: string, app = true) {
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <Context.Provider value={site}>{app ? <App /> : <Member page="signup" />}</Context.Provider>
+        <Context.Provider value={site}>{app ? <App /> : <Member page="login" />}</Context.Provider>
       </QueryClientProvider>
     </MemoryRouter>,
   )
 }
-test('minor must record guardian consent', () => {
-  show('/signup', false)
-  expect(screen.queryByLabelText(/Guardian/)).toBeNull()
-  fireEvent.change(screen.getByLabelText('Age'), { target: { value: '16' } })
-  expect((screen.getByLabelText(/Guardian/) as HTMLInputElement).required).toBe(true)
+test('direct sign in has no public registration link', () => {
+  show('/account', false)
+  expect(screen.getByLabelText('Email')).toBeTruthy()
+  expect(screen.queryByText('Create account')).toBeNull()
 })
 test('visitors cannot load the dashboard', async () => {
   vi.stubGlobal(

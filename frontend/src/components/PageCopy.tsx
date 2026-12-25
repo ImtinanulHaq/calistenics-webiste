@@ -9,7 +9,7 @@ export function PageCopy({ page, image = false }: { page?: Item; image?: boolean
       {page.details?.split('\n\n').map((block, i) => {
         const [heading, ...body] = block.split('\n')
         return body.length ? (
-          <div key={i}>
+          <div className="reading" key={i}>
             <h3>{heading}</h3>
             <p>{body.join(' ')}</p>
           </div>

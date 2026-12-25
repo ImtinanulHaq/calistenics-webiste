@@ -1,8 +1,9 @@
+import { Contacts, Badges, DirectoryCount } from '../components/Directory'
 import { PageCopy } from '../components/PageCopy'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useSite, api } from '../services/api'
-import { Collection, Photo, MapView, People, EventDate, ButtonLink } from '../components/Common'
+import { Collection, Photo, MapView, EventDate } from '../components/Common'
 import { ErrorPage } from '../app/App'
 import type { Item } from '../types'
 export const warning =
@@ -38,13 +39,13 @@ function Event({ item }: { item: Item }) {
             <p role="status">{status}</p>
           </form>
         ) : (
-          <ButtonLink to="/login">Sign in to register</ButtonLink>
+          <Contacts />
         ))}
     </>
   )
 }
 export default function Public() {
-  const { items, people, assets } = useSite()
+  const { items } = useSite()
   const { pathname } = useLocation()
   const [kind, slug, extra] = pathname.slice(1).replace(/\/$/, '').split('/')
   const [search, set] = useState(''),
@@ -52,7 +53,6 @@ export default function Public() {
   const rows = items.filter((i) => i.kind === kind)
   const page = items.find((i) => i.kind === 'pages' && i.slug === kind)
   const item = rows.find((i) => i.slug === slug)
-  const person = kind === 'athletes' && people.find((p) => p.id === slug)
   const filtered = rows.filter(
     (i) =>
       (!category || i.category === category) &&
@@ -73,18 +73,8 @@ export default function Public() {
         }
       />
     )
-  if (person)
-    return (
-      <section className="wrap page split">
-        <Photo asset={assets.avatar} />
-        <div>
-          <h1>{person.name}</h1>
-          <p>{person.bio}</p>
-        </div>
-      </section>
-    )
   if (slug)
-    return item && ['skills', 'programs', 'events', 'shop'].includes(kind) ? (
+    return item && ['skills', 'programs', 'events', 'shop', 'athletes'].includes(kind) ? (
       <section className="wrap page split">
         <div>
           <Link className="eyebrow" to={'/' + kind}>
@@ -93,18 +83,39 @@ export default function Public() {
           <h1>{item.title}</h1>
           {item.sample && <small>{kind === 'shop' ? 'Illustrative image' : 'Sample'}</small>}
           <p>{item.body}</p>
-          {item.steps && (
+          {kind === 'athletes' && (
+            <>
+              <div className="eyebrow">{item.category}</div>
+              <Badges item={item} />
+            </>
+          )}
+          {kind === 'programs' && item.has_pdf && (
+            <a className="btn" href={'/api/v1/programs/' + item.slug + '/pdf/'}>
+              Download program PDF ↓
+            </a>
+          )}
+          {item.steps && kind !== 'athletes' && (
             <>
               <h2>{kind === 'skills' ? 'Progression ladder' : 'Weekly plan'}</h2>
-              <ol className="ladder">
+              <ol className={kind === 'skills' ? 'progression' : 'ladder'}>
                 {item.steps.split('\n').map((s, i) => (
-                  <li key={i}>{s}</li>
+                  <li key={i}>
+                    {kind === 'skills' && <span>{String(i + 1).padStart(2, '0')}</span>}
+                    {s}
+                  </li>
                 ))}
               </ol>
             </>
           )}
           <p>{item.details}</p>
           {item.price && <p>PKR {item.price}</p>}
+          {kind === 'athletes' && <Contacts athlete={item} />}
+          {kind === 'shop' && (
+            <>
+              <div className="stock">{item.available ? 'Available to order' : 'Out of stock'}</div>
+              {item.available && <Contacts product={item} />}
+            </>
+          )}
           {item.link && (
             <a className="action" href={item.link}>
               Watch demonstration
@@ -113,7 +124,7 @@ export default function Public() {
           {kind === 'events' && <Event item={item} />}
           {['programs', 'skills'].includes(kind) && <p>{warning}</p>}
         </div>
-        <div className="feature">
+        <div className={'feature ' + kind}>
           <Photo asset={item.image_data} />
           {item.extra_data.map((a) => (
             <Photo key={a.id} asset={a} />
@@ -129,14 +140,13 @@ export default function Public() {
       Object.entries({
         skills: 'Skills library',
         programs: 'Training programs',
-        shop: 'Shop · Coming Soon',
-        gallery: 'Gallery',
+        shop: 'Equipment shop',
       }),
     ).get(kind)
   if (!title) return error
   return (
     <section className="wrap page">
-      <div className={page?.image_data ? 'split' : ''}>
+      <div className={kind === 'calisthenics' ? 'guide' : page?.image_data ? 'split' : ''}>
         <div>
           <div className="eyebrow">{kind}</div>
           <h1>{title}</h1>
@@ -152,11 +162,12 @@ export default function Public() {
       {kind === 'community' && (
         <>
           <Collection rows={items.filter((i) => ['activities', 'achievements'].includes(i.kind))} />
-          <ButtonLink to="/join">Join us</ButtonLink>
+          <Contacts />
+          <DirectoryCount count={rows.length} />
         </>
       )}
-      {kind === 'athletes' && <People />}
-      {['skills', 'faq', 'gallery', 'shop'].includes(kind) && (
+
+      {['skills', 'faq', 'shop'].includes(kind) && (
         <div className="filters">
           <input
             aria-label="Search"
@@ -188,8 +199,7 @@ export default function Public() {
       ) : (
         <Collection rows={filtered} />
       )}
-      {!filtered.length &&
-      (rows.length || ['programs', 'shop', 'gallery', 'skills'].includes(kind)) ? (
+      {!filtered.length && (rows.length || ['programs', 'shop', 'skills'].includes(kind)) ? (
         <p>No entries to show.</p>
       ) : null}
       {['calisthenics', 'skills', 'programs'].includes(kind) && <p>{warning}</p>}

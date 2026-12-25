@@ -1,6 +1,6 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useEffect, useState, useRef } from 'react'
-import { Sun, Moon, Monitor, ChevronDown, Menu, ArrowUpRight } from 'lucide-react'
+import { Sun, Moon, Monitor, ChevronDown, Menu } from 'lucide-react'
 import { Modal } from '../components/Common'
 import { useSite } from '../services/api'
 function Brand() {
@@ -14,28 +14,36 @@ function Brand() {
 }
 export function Theme() {
   const [choice, set] = useState(localStorage.getItem('theme') || 'System')
-  const Icon = choice === 'System' ? Monitor : choice === 'Dark' ? Moon : Sun
   return (
-    <label className="icon theme" title={'Theme · ' + choice}>
-      <Icon size={20} />
-      <select
-        aria-label="Theme"
-        value={choice}
-        onChange={(e) => {
-          localStorage.setItem('theme', e.target.value)
-          set(e.target.value)
-          dispatchEvent(new Event('theme'))
-        }}
-      >
-        {['Light', 'Dark', 'System'].map((x) => (
-          <option key={x}>{x}</option>
-        ))}
-      </select>
-    </label>
+    <div className="themeSwitch" role="group" aria-label="Theme">
+      {(
+        [
+          ['Light', Sun],
+          ['System', Monitor],
+          ['Dark', Moon],
+        ] as const
+      ).map(([name, Icon]) => (
+        <button
+          type="button"
+          key={name}
+          title={name + ' theme'}
+          aria-label={name + ' theme'}
+          aria-pressed={choice === name}
+          onClick={() => {
+            localStorage.setItem('theme', name)
+            set(name)
+            dispatchEvent(new Event('theme'))
+          }}
+        >
+          <Icon size={17} />
+          <span>{name}</span>
+        </button>
+      ))}
+    </div>
   )
 }
 export function Nav() {
-  const { items, user } = useSite()
+  const { items } = useSite()
   const [more, toggle] = useState(false),
     [drawer, show] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
@@ -83,12 +91,6 @@ export function Nav() {
         </nav>
         <div className="tools">
           <Theme />
-          <Link className="signin" to={user ? '/account' : '/login'}>
-            {user ? 'Account' : 'Sign in'}
-          </Link>
-          <Link to="/join" className="btn join">
-            Join <ArrowUpRight size={18} />
-          </Link>
           <button aria-label="Open menu" className="icon mobile" onClick={() => show(true)}>
             <Menu />
           </button>
@@ -97,11 +99,7 @@ export function Nav() {
       {drawer && (
         <Modal drawer label="Navigation" close={() => show(false)}>
           <Brand />
-          <nav>
-            {links}
-            <Link to={user ? '/account' : '/login'}>{user ? 'Account' : 'Sign in'}</Link>
-            <Link to="/join">Join us</Link>
-          </nav>
+          <nav>{links}</nav>
         </Modal>
       )}
     </header>
@@ -117,7 +115,7 @@ export function Footer() {
             <Brand />
             <p>{tagline}</p>
             <p>{location}</p>
-            <p>{contact}</p>
+            {contact && !contact.endsWith('.example') && <p>{contact}</p>}
           </div>
           <nav>
             {items
