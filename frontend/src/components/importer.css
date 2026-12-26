@@ -1,0 +1,177 @@
+.dashboard > div,
+.importSetup,
+.importer,
+.importCard {
+  min-width: 0;
+}
+.importer {
+  overflow-wrap: anywhere;
+  max-width: 900px;
+}
+.importSetup {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.importer .buttons,
+.importActions,
+.importMeta,
+.importCounts {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.importer .buttons {
+  margin: 1rem 0;
+}
+.importer .btn {
+  white-space: normal;
+  max-width: 100%;
+}
+.importer h2 {
+  font-size: clamp(1.65rem, 3vw, 2.5rem);
+  margin: 0.6rem 0;
+}
+.importer h3 {
+  margin: 0.9rem 0;
+  font-size: 1.55rem;
+}
+.importCard {
+  padding: clamp(14px, 2vw, 28px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: 16px 0;
+}
+.importCard input,
+.importCard textarea,
+.importCard select,
+.importField select {
+  min-width: 0;
+  max-width: 100%;
+}
+.importCard summary,
+.importField summary {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: bold;
+  padding: 0.6rem 0;
+}
+.importer pre,
+.importer textarea {
+  font: 14px/1.6 monospace;
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 1rem;
+  white-space: pre-wrap;
+}
+.importCounts {
+  margin: 1.5rem 0;
+}
+.importCounts span {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 0.8rem;
+  flex: 1;
+}
+.importCounts b {
+  display: block;
+  font-size: 1.4rem;
+}
+.importMeta {
+  justify-content: space-between;
+}
+.importMeta b {
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: var(--alt);
+  text-transform: capitalize;
+}
+.importReview,
+.importCard,
+.importProgress {
+  scroll-margin-top: 100px;
+}
+.importReview dl > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 25%) 1fr;
+  border-top: 1px solid var(--line);
+  gap: 0.8rem;
+  padding: 0.65rem 0;
+}
+.importReview dt,
+.importField label:first-letter {
+  text-transform: capitalize;
+  font-weight: bold;
+}
+.importReview dd {
+  margin: 0;
+  white-space: pre-line;
+  min-width: 0;
+}
+.importReview img,
+.importReview video {
+  display: block;
+  max-width: 100%;
+  width: 155px;
+  max-height: 190px;
+  object-fit: contain;
+  border-radius: 8px;
+  margin-bottom: 0.4rem;
+}
+.importBefore {
+  padding: 0.5rem;
+  background: var(--bg);
+  border-left: 3px solid var(--gold);
+  margin-bottom: 0.6rem;
+  color: var(--muted);
+}
+.importActions {
+  align-items: end;
+}
+.importActions label {
+  margin: 0;
+  max-width: 100%;
+}
+.importWarn {
+  padding: 0.8rem;
+  border-left: 4px solid var(--gold);
+  background: var(--bg);
+}
+.importProgress,
+.importFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 8px 20px #0001;
+}
+.importField {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.importField small {
+  color: var(--muted);
+  text-transform: none;
+}
+@media (max-width: 600px) {
+  .importReview dl > div {
+    grid-template-columns: 1fr;
+    gap: 0.3rem;
+  }
+  .importer .btn {
+    width: 100%;
+  }
+  .importFooter {
+    justify-content: center;
+  }
+}

@@ -1,3 +1,4 @@
+import { Importer } from '../components/Importer'
 import { MediaEditor, VideoSource, readFile } from '../components/MediaEditor'
 import { PageCopy } from '../components/PageCopy'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -25,6 +26,7 @@ type Row = Partial<Item> & {
 type Overview = { counts: Record<string, number>; recent: { action: string; created: string }[] }
 const sections: Record<string, string> = {
   overview: 'Overview',
+  imports: 'Add Data Using Code',
   homepage: 'Homepage',
   pages: 'Pages',
   settings: 'Brand settings',
@@ -52,7 +54,7 @@ const sections: Record<string, string> = {
   audit: 'Audit log',
 }
 const restricted =
-  'members community registrations messages settings social navigation seo audit athletes'.split(
+  'imports members community registrations messages settings social navigation seo audit athletes'.split(
     ' ',
   )
 const readOnly = 'members registrations messages audit'.split(' ')
@@ -524,6 +526,7 @@ export default function Admin() {
     error: loadError,
     refetch,
   } = useQuery({
+    enabled: section !== 'imports',
     queryKey: ['admin', section],
     queryFn: () => api<Row[] | Overview>('admin/' + section),
     refetchInterval: section === 'media' ? 5000 : false,
@@ -602,12 +605,13 @@ export default function Admin() {
         )}
         <div className="sectionHead">
           <h1>{section === 'overview' && overview ? overview.title : sections[section]}</h1>
-          {!readOnly.includes(section) && section !== 'overview' && (
+          {!readOnly.includes(section) && section !== 'overview' && section !== 'imports' && (
             <button className="btn" onClick={() => set({ id: '' })}>
               <Plus /> New
             </button>
           )}
         </div>
+        {section === 'imports' && <Importer labels={sections} />}
         {section === 'overview' && <PageCopy page={overview} image />}
         {section === 'settings' && (
           <p>
