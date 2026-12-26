@@ -88,7 +88,7 @@ def metadata(request):
     )
 
 
-def validate_entry(kind, data, get, instance):
+def validate_entry(kind, data, get, instance, *, partial_profile=False):
     if kind == "navigation" and get("link").rstrip("/") in (
         "/login",
         "/signup",
@@ -122,16 +122,23 @@ def validate_entry(kind, data, get, instance):
         if name == "whatsapp" and not re.fullmatch(r"\+?[1-9]\d{6,14}", value):
             raise ValidationError("Enter WhatsApp with country code, digits only.")
     if kind in ("athletes", "community"):
-        if get("category") not in ("Beginner", "Intermediate", "Advanced"):
+        # Imports can contain sparse profiles. An existing sparse profile must
+        # also remain editable, including when attaching its first photo.
+        level = get("category")
+        if level and level not in ("Beginner", "Intermediate", "Advanced"):
             raise ValidationError("Choose a training level.")
-        if kind == "athletes" and (
-            not get("image")
-            or get("image").hidden
-            or not all(get(k) for k in ["body", "details", "steps"])
-        ):
-            raise ValidationError(
-                "Include a visible picture, introduction, about and unlocked skills."
-            )
+        if kind == "athletes" and get("image") and get("image").hidden:
+            raise ValidationError("Choose a visible picture.")
+        if not partial_profile:
+            if not level and (not instance or instance.category):
+                raise ValidationError("Choose a training level.")
+            if kind == "athletes" and any(
+                not get(k) and (not instance or getattr(instance, k))
+                for k in ("body", "details", "steps", "image")
+            ):
+                raise ValidationError(
+                    "Include a visible picture, introduction, about and unlocked skills."
+                )
     if (
         kind == "locations"
         and get("link")

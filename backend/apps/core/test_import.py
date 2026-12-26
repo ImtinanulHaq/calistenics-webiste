@@ -261,3 +261,152 @@ def test_linked_event_prevents_rollback(api):
     Registration.objects.create(event=Entry.objects.get(), user=api.handler._force_user)
     assert send(api, "rollback", id=res["id"]).status_code == 400
     assert Entry.objects.get().deleted is False
+
+
+def test_sparse_and_full_profiles(api):
+    asset = Media.objects.create(file="cover.webp", status="ready", alt="Portrait")
+    sparse = dict(slug="sparse", title="Sparse", published=True)
+    full = dict(
+        slug="full",
+        title="Full",
+        body="Introduction",
+        details="About",
+        category="Advanced",
+        steps=["Planche", "Muscle-up"],
+        instagram="https://www.instagram.com/example/",
+        facebook="https://www.facebook.com/example/",
+        whatsapp="+923000000000",
+        image=str(asset.pk),
+        published=True,
+        featured=True,
+        position=0,
+        sample=False,
+    )
+    data = body([sparse, full], "athletes")
+    with patch("apps.core.importer.media.fetch") as fetch:
+        preview = send(api, "preview", **data).json()
+        assert preview["photos"] == {str(asset.pk): asset.file.url}
+        assert confirm(api, data).json()["created_count"] == 2
+        fetch.assert_not_called()
+    athlete = Entry.objects.get(slug="sparse")
+    assert athlete.image_id is None
+    assert not any(
+        getattr(athlete, f)
+        for f in (
+            "category",
+            "steps",
+            "body",
+            "details",
+            "facebook",
+            "instagram",
+            "whatsapp",
+        )
+    )
+    assert Media.objects.count() == 1
+    guest = client("visitor")
+    restored = guest.get("/api/v1/content/athletes/full/").json()
+    for k, v in full.items():
+        if k == "image":
+            assert restored["image_data"]["id"] == v
+        elif k == "steps":
+            assert restored[k] == "Planche\nMuscle-up"
+        else:
+            assert restored[k] == v
+    update = body(
+        [dict(slug="full", body="Edited", image=None, category="", details=None)],
+        "athletes",
+        "update",
+    )
+    assert confirm(api, update).json()["updated_count"] == 1
+    saved = Entry.objects.get(slug="full")
+    assert (saved.image_id, saved.body, saved.details, saved.category) == (
+        asset.pk,
+        "Edited",
+        "About",
+        "Advanced",
+    )
+    path = f"/api/v1/admin/athletes/{athlete.pk}/"
+    assert api.patch(path, {"image": str(asset.pk)}, format="json").status_code == 200
+    assert guest.get("/api/v1/content/athletes/sparse/").json()["image_data"][
+        "id"
+    ] == str(asset.pk)
+
+
+def test_required_only_across_sections(api):
+    for section in KINDS:
+        spec = schema(section)
+        row = {k: f["example"] for k, f in spec["fields"].items() if f["required"]}
+        if section == "settings":
+            row["slug"] = "logo"
+        if section == "reels":
+            row["link"] = "https://youtu.be/abcdefghijk"
+        if section == "homepage":
+            Entry.objects.create(kind=section, slug="hero", title="Hero")
+        args = body([row], section, "update" if section == "homepage" else "create")
+        assert confirm(api, args).status_code == 200
+        saved = Entry.objects.get(kind=section)
+        assert saved.image_id is None and not saved.extras.exists()
+        if "body" not in row:
+            assert saved.body == ""
+        if "steps" not in row:
+            assert saved.steps == ""
+        assert saved.published is False
+    assert not Media.objects.exists()
+
+
+def test_empty_media_and_optional_fields(api):
+    rows = [
+        {
+            "slug": "one",
+            "title": "One",
+            "image": None,
+            "category": None,
+            "body": None,
+            "extras": None,
+        },
+        {
+            "slug": "two",
+            "title": "Two",
+            "image": "  ",
+            "category": "",
+            "body": "",
+            "extras": [],
+        },
+    ]
+    data = body(rows, "community")
+    with patch("apps.core.importer.media.Library.resolve") as resolve:
+        assert confirm(api, data).json()["created_count"] == 2
+        resolve.assert_not_called()
+    assert not Media.objects.exists()
+    assert Entry.objects.filter(image=None, body="", category="").count() == 2
+    assert not send(api, "preview", **body(rows + rows, "community")).json()["ticket"]
+    assert not send(api, "preview", **body([{"slug": "x"}], "athletes")).json()[
+        "ticket"
+    ]
+    assert not send(
+        api,
+        "preview",
+        **body([dict(slug="x", title="X", starts="invalid", capacity=2)], "events"),
+    ).json()["ticket"]
+
+
+def test_all_supplied_program_fields(api):
+    asset = Media.objects.create(file="extra.webp", status="ready", alt="Extra")
+    record = dict(
+        slug="routine",
+        title="Core",
+        steps=["Move", "Hold"],
+        category="Beginner",
+        details="Rest",
+        body="Warm up",
+        extras=[str(asset.pk)],
+        link="https://example.com/routine",
+        published=True,
+        position=0,
+        featured=False,
+    )
+    assert confirm(api, body([record], "programs")).status_code == 200
+    entry = Entry.objects.get(slug="routine")
+    assert entry.image_id is None and entry.extras.get() == asset
+    assert entry.steps == "Move\nHold" and entry.link == record["link"]
+    assert entry.featured is False and entry.position == 0

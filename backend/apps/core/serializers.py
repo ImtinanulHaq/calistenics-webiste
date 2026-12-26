@@ -138,7 +138,13 @@ class Content(s.ModelSerializer):
                 import html
 
                 data[k] = html.unescape(nh3.clean(data[k], tags=set()))
-        validate_entry(kind, data, get, self.instance)
+        validate_entry(
+            kind,
+            data,
+            get,
+            self.instance,
+            partial_profile=self.context.get("partial_profile", False),
+        )
         if not get("title"):
             raise s.ValidationError("Title required.")
         return data

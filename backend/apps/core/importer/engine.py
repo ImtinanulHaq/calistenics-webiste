@@ -93,12 +93,8 @@ def prepare(kind, record, mode, fields, obj, library):
         )
     if kind == "settings":
         logo = data["slug"] in ("logo", "avatar", "favicon", "share")
-        if not data.get("image" if logo else "body"):
-            raise s.ValidationError(
-                "Provide the setting's image."
-                if logo
-                else "Provide the setting value in body."
-            )
+        if not logo and not data.get("body", getattr(obj, "body", "")):
+            raise s.ValidationError("Provide the setting value in body.")
     if kind == "homepage" and not obj:
         raise s.ValidationError("Use an existing homepage section slug.")
     if kind == "reels" and data.get("video") and not data.get("link"):
@@ -122,7 +118,10 @@ def prepare(kind, record, mode, fields, obj, library):
     if "extras" in data and len(set(data["extras"])) != len(data["extras"]):
         raise s.ValidationError("Remove repeated photos.")
     serializer = ImportContent(
-        obj, data=dict(data, kind=kind), partial=update, context={"library": library}
+        obj,
+        data=dict(data, kind=kind),
+        partial=update,
+        context={"library": library, "partial_profile": True},
     )
     serializer.is_valid(raise_exception=True)
     for field in ("body", "title", "details", "steps"):
@@ -207,6 +206,8 @@ def preview(user, kind, request, library):
                     continue
                 if k in ("image", "video", "extras"):
                     v = record.get(k)
+                    if isinstance(v, str):
+                        v = v.strip()
                 elif k == "location":
                     v = str(v.pk)
                 elif k == "starts":
@@ -341,7 +342,12 @@ def undo(r):
             obj.published = False
             obj.save()
         else:
-            restore = Content(obj, data=item["before"], partial=True)
+            restore = Content(
+                obj,
+                data=item["before"],
+                partial=True,
+                context={"partial_profile": True},
+            )
             restore.is_valid(raise_exception=True)
             restore.save()
     batch.reversed_at = now()

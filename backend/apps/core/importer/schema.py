@@ -14,34 +14,31 @@ COUNT = 100
 SETTINGS = "name location tagline contact copyright whatsapp instagram facebook logo favicon share avatar".split()
 LEVELS = ["Beginner", "Intermediate", "Advanced"]
 GROUPS = {
-    "programs": "body category steps details image extras",
-    "skills": "body category steps details image extras",
-    "movements": "body category steps details image extras",
-    "events": "body starts capacity location details image extras",
+    "programs": "body category steps details link image extras",
+    "skills": "body category steps details link image extras",
+    "movements": "body category steps details link image extras",
+    "events": "body starts capacity location category steps details link image extras",
     "community": "category body image",
     "athletes": "category body details steps image instagram facebook whatsapp",
-    "shop": "body category price show_price available details image extras",
+    "shop": "body category price show_price available details steps link image extras",
     "reels": "body link video image",
     "locations": "body category steps details link image extras",
-    "faq": "body category",
+    "faq": "body category details steps link image extras",
     "settings": "body image",
-    "social": "link",
-    "navigation": "link",
+    "social": "body category steps details link image",
+    "navigation": "body category steps details link image",
     "homepage": "body link category steps details image extras",
     "pages": "body details image extras",
-    "seo": "body image",
-    "activities": "body category details link image extras",
-    "achievements": "body category details link image extras",
+    "seo": "body category steps details link image",
+    "activities": "body category steps details link image extras",
+    "achievements": "body category steps details link image extras",
 }
 NEEDED = {
-    "athletes": "body details steps category image",
-    "community": "category",
     "events": "starts capacity",
     "faq": "body",
     "locations": "body",
     "navigation": "link",
     "social": "link",
-    "skills": "steps",
 }
 TITLES = {
     "faq": "How can I practise balance?",
@@ -83,6 +80,7 @@ FIELDS = {
     ),
     "extras": ("images", "Up to ten additional photo IDs or HTTPS URLs.", []),
     "position": ("integer", "Display order, starting at zero.", 0),
+    "sample": ("boolean", "Mark as illustrative sample content.", False),
     "featured": ("boolean", "Feature this entry where supported.", False),
     "published": ("boolean", "True to publish. New entries default to draft.", False),
     "starts": (
@@ -156,8 +154,10 @@ def schema(kind):
     fields = {}
     example = {}
     keys = ["slug", "title", *GROUPS[kind].split(), "position", "published"]
-    if kind in ("skills", "reels", "programs", "shop"):
-        keys.append("featured")
+    if "extras" not in keys:
+        keys.append("extras")
+    if kind != "pages":
+        keys.extend(["featured", "sample"])
     for key in keys:
         typ, help_text, sample = FIELDS[key]
         help_text, sample = SPECIAL.get(kind, {}).get(key, (help_text, sample))
@@ -181,16 +181,20 @@ def schema(kind):
             max=Entry._meta.get_field(key).max_length,
             example=sample,
         )
-        if required or key in (
-            "body",
-            "published",
-            "link",
-            "price",
-            "starts",
-            "capacity",
-            "details",
-            "available",
-            "steps",
+        if (
+            required
+            or (key == "link" and kind in ("reels", "locations", "homepage"))
+            or key
+            in (
+                "body",
+                "published",
+                "price",
+                "starts",
+                "capacity",
+                "details",
+                "available",
+                "steps",
+            )
         ):
             example[key] = sample
     if kind in ("homepage", "settings"):
@@ -203,7 +207,7 @@ def schema(kind):
             "operation": "update" if kind in ("settings", "homepage") else "create",
             "records": [example],
         },
-        "instructions": "Return only a JSON object matching this schema as shown in examples, replacing records with 1 to 100 entries. Do not include these notes or invent media IDs. Omit unused optional fields. Use create, skip (existing slugs) or update (existing slugs only). Required fields apply to creation. Updates need slug and changed fields only. Photos must be authorized. For videos use exactly one link or video ID. Publish only if requested.",
+        "instructions": "Return only a JSON object matching this schema as shown in examples, replacing records with 1 to 100 entries. Use only supplied facts. Never invent a name, description, skill, link or image. Omit missing optional fields. When a photo is unavailable omit image entirely. Do not copy sample data or return these instructions. Use create, skip (existing slugs) or update (existing slugs only). Required fields apply to creation. Updates need slug and changed fields only. Photos must be authorized. For videos use exactly one link or video ID. Publish only if requested.",
     }
 
 
@@ -277,6 +281,12 @@ def clean(kind, fields, row, update):
             continue
         v = row[key]
         t = spec["type"]
+        # AI exports often express absence with null or whitespace. Preserve
+        # existing values on update and let Django apply defaults on create.
+        if not spec["required"] and (
+            v is None or (isinstance(v, str) and not v.strip())
+        ):
+            continue
         if t == "boolean":
             ok = type(v) is bool
         elif t in ("integer", "number"):
@@ -381,7 +391,6 @@ def document(spec, kind):
         row["if"] = {
             "properties": {"slug": {"enum": ["logo", "share", "avatar", "favicon"]}}
         }
-        row["then"] = {"required": ["image"]}
         row["else"] = {"required": ["body"]}
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
