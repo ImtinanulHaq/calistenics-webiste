@@ -37,6 +37,10 @@ The template is a JSON Schema (Draft 2020-12). Its **examples** array contains a
 }
 ```
 
+For a minimal athlete or community profile, supply only `slug` and `title`. A level, biography, achievements, skills, social links and photo can be added later. The preview shows missing fields under **Not provided**. New entries default to drafts. Use `published: true` to make a record public. Omitted, null or blank optional values leave stored information intact during updates. An explicit empty list clears that list.
+
+Image placeholders are drawn locally. They create no files or library records. A cover or first extra photo takes precedence. Edit the entry in its section to attach a real image at any time. A video link alone does not request a remote cover.
+
 The pair of section and slug identifies a record. Use **create** for new records. **skip** creates new slugs and skips existing or repeated ones. **update** matches an existing slug and requires at least one change field. No names are used for automatic updates. Similar names generate a warning. Restore a trashed record manually before updating it. The matching option for each row can override the file operation.
 
 | Section | What to supply |
@@ -45,7 +49,7 @@ The pair of section and slug identifies a record. Use **create** for new records
 | skills, movements | Prerequisites, progression steps as an ordered list and common mistakes. |
 | events | Time with UTC offset, capacity and optional published location slug. Import locations first. |
 | athletes | Name in title, introduction in body, about in details, level in category, skills in steps, portrait in image. Optional social profiles. |
-| community | Name, level and optional portrait and experience. No login is created. |
+| community | Name and optional level, portrait and experience. No login is created. |
 | shop | Product name, price, show_price, available, cover and extras. Verify stock before publishing. |
 | reels | One YouTube or Instagram URL in link, or one ready MP4 library ID in video. Use image for a custom cover. |
 | locations | Address in body, place query in category, schedule in steps and Maps URL in link. |
