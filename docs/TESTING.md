@@ -80,3 +80,14 @@ A generated quarter-second colour clip passed ffprobe and FFmpeg processing insi
 | Isolation and recovery | Pass locally. Both anon and authenticated lacked schema usage. Zero tables were created in public. An age-encrypted PostgreSQL archive restored into a separate empty database with 106 entries and 52 media records. Cleanup removed an expired login attempt. The secret generator refused a second run. |
 | Dependency checks | pip-audit found no known findings in render.txt. The existing Pillow exception in SECURITY_CHECKLIST.md still applies to requirements.txt. Bandit and npm audit completed without blocking findings. |
 | Live launch | Not tested. Real Render proxy, Supabase Data API using the publishable key, persistent file downloads, storage recovery, real Brevo delivery, GitHub scheduled backups and live cross-device checks require configured accounts. Use the [deployment guide](DEPLOYMENT.md) before launch. |
+
+## JSON importer verification — 2026-12-26
+
+| Check | Evidence |
+|---|---|
+| Local build | Pass. `make verify` ran 46 Django tests at 83.82% coverage, 9 frontend tests, migration checks, the production frontend build and local Compose HTTP checks. There were 11 existing ESLint warnings. Migration 0004 applied. Anonymous template requests returned 403. |
+| API | Pass. Validated the JSON Schema for all 18 sections and exercised section examples, rejection of malformed files, roles, duplicate slugs, stale confirmations, linked bookings, media cleanup on transaction failure and rollback. |
+| Browser | Pass. `make test-imports` used a temporary database. Chromium downloaded the template, corrected a missing value in the form, skipped a duplicate, checked approvals, imported a file, confirmed draft and public visibility, reviewed a before-and-after update and rolled it back. Checked 320, 390, 768 and 1280 pixel layouts. |
+| Media | Pass locally. A live public HTTPS PNG decoded to WebP. Other tests used synthetic media, simulated HTTPS responses and test storage. |
+| Production configuration | Pass locally. `make test-render` imported 100 entries, updated and reversed one entry and verified records and history after replacing the container. This used TLS PostgreSQL, an HTTPS S3 test double and an authenticated test client. |
+| Hosted services | Untested for this release. Confirm database permissions, storage, a disposable draft and rollback after deploying. The preceding hosted image scan reported high-severity dependencies in the Caddy proxy and pip's bundled packages. The new Python runtime omits pip. Caddy still needs follow-up. |

@@ -46,3 +46,7 @@ In **Shop**, set the name, category, description, details, price in PKR, main ph
 ## Editorial references
 
 The guide and FAQ can be updated through Pages, Movements and FAQ. For background see [competition formats](https://wswcf.org/competitions/competition-types-and-differences/), [Pakistan's federation listing](https://wswcf.org/members/Pakistan/) and [the 2022 championship](https://www.gornation.com/blogs/news/calisthenics-world-championship-2022).
+
+## Bulk content
+
+See [Add Data Using Code](IMPORTS.md) for AI templates, JSON uploads, review and rollback.

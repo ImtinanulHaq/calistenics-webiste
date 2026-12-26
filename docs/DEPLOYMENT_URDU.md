@@ -119,3 +119,5 @@ Edits rok dein. Render → Events → previous successful deploy → Rollback ag
 `/account` se login ke baad `/admin` kholein. Brand settings mein whatsapp ki **Setting value** international format mein dein, jaise `+923098939584`. Contact email, Instagram aur Facebook ki example values bhi isi jagah replace karein. Locations mein draft ka sahi address, tasveer aur Maps link daal kar publish karein. Shop mein price aur stock confirm kar ke **Show price** aur **Available for orders** select karein. Public signup band hai. Community members aur Athletes mein alag records banayein.
 
 Instagram se automatic data ke liye optional `META_OEMBED_TOKEN` aur professional account ke liye `INSTAGRAM_ACCESS_TOKEN` local `.env` ya Render → Environment mein rakhein. Token ke baghair title aur cover khud add kar sakte hain. [Admin guide](ADMIN_GUIDE.md) mein tamam steps hain. Deployment ke baad PDF, video aur photo upload karke dobara deploy karein aur teenon URLs verify karein.
+
+JSON se records add karne ke liye [Add Data Using Code ki guide](IMPORTS.md) dekhein.

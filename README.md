@@ -49,3 +49,5 @@ docker compose -f docker-compose.prod.yml exec backend python manage.py create_o
 ```
 
 Read [security](docs/SECURITY.md) first. Verify DNS, certificate renewal, header behaviour, mail delivery, privacy obligations and backup recovery on staging. Review the [checklist](docs/SECURITY_CHECKLIST.md). The owner still needs to approve the brand, photos, local information, policies and training material. A restricted Maps Embed key is optional.
+
+For bulk editing see [Add Data Using Code](docs/IMPORTS.md).
