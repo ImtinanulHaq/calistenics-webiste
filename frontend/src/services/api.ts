@@ -37,6 +37,7 @@ export async function api<T>(
   path: string,
   body?: unknown,
   method = body ? 'POST' : 'GET',
+  signal?: AbortSignal,
 ): Promise<T> {
   let res: Response
   try {
@@ -44,9 +45,13 @@ export async function api<T>(
       method,
       headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(30000),
+      signal:
+        signal && typeof AbortSignal.any === 'function'
+          ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
+          : AbortSignal.timeout(30000),
     })
   } catch (error) {
+    if (signal?.aborted) throw error
     if (
       typeof error === 'object' &&
       error !== null &&

@@ -1,6 +1,7 @@
 """Read-only public data. Never retain requests, users or rendered responses."""
 
 from functools import lru_cache
+from threading import Lock
 from time import monotonic
 
 from django.db import connection
@@ -19,11 +20,17 @@ def revision():
 
 
 def public_data(build):
+    lock = Lock()
+
     @lru_cache(maxsize=1)
     def cached(key):
-        return build()
+        return build(key)
 
     def read(key):
-        return build() if key is None else cached(key)
+        if key is None:
+            return build(None)
+        # lru_cache alone can run the same cold build in two Gunicorn threads.
+        with lock:
+            return cached(key)
 
     return read

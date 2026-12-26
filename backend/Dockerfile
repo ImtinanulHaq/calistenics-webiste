@@ -11,4 +11,4 @@ COPY --from=build /deps /usr/local
 WORKDIR /app
 COPY --exclude=wheels . .
 USER app
-CMD ["gunicorn","config.wsgi","--bind","0.0.0.0:8000","--workers","2","--timeout","60"]
+CMD ["gunicorn","config.wsgi","--bind","0.0.0.0:8000","--workers","2","--threads","2","--timeout","60"]

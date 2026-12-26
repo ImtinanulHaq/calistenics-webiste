@@ -36,3 +36,17 @@ test('handles offline and timed-out requests', async () => {
   })
   await expect(api('test')).rejects.toThrow('timed out')
 })
+
+test('superseded admin reads cancel without surfacing a connection error', async () => {
+  const pending = new AbortController()
+  vi.stubGlobal(
+    'fetch',
+    (_url: string, options: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        options.signal?.addEventListener('abort', () => reject(options.signal?.reason))
+      }),
+  )
+  const result = api('admin/pages', undefined, 'GET', pending.signal)
+  pending.abort()
+  await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+})

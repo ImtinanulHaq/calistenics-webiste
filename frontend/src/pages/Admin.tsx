@@ -105,7 +105,8 @@ function Editor({
     refetch: reloadAssets,
   } = useQuery({
     queryKey: ['admin', 'media'],
-    queryFn: () => api<(Asset & { status: string })[]>('admin/media'),
+    queryFn: ({ signal }) =>
+      api<(Asset & { status: string })[]>('admin/media', undefined, 'GET', signal),
     enabled: !media && !staff,
   })
   useEffect(() => {
@@ -534,7 +535,7 @@ export default function Admin() {
   } = useQuery({
     enabled: section !== 'imports',
     queryKey: ['admin', section],
-    queryFn: () => api<Row[] | Overview>('admin/' + section),
+    queryFn: ({ signal }) => api<Row[] | Overview>('admin/' + section, undefined, 'GET', signal),
     refetchInterval: section === 'media' ? 5000 : false,
   })
   const rows = Array.isArray(data)

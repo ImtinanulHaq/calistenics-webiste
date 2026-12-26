@@ -57,6 +57,9 @@ DATABASES = {
         ENGINE="django.db.backends.postgresql",
         HOST="db",
         NAME="community",
+        CONN_MAX_AGE=60,
+        CONN_HEALTH_CHECKS=True,
+        OPTIONS={"connect_timeout": 5},
         USER="postgres",
         PASSWORD=env("POSTGRES_PASSWORD"),
     )

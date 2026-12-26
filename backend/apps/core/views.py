@@ -59,7 +59,7 @@ def config(r):
 
 
 @public_data
-def public_settings():
+def public_settings(_version):
     return {
         **brand(),
         "maps": os.getenv("MAPS_KEY", ""),
@@ -80,7 +80,7 @@ def session(r):
 
 
 @public_data
-def public_bundle():
+def public_bundle(_version):
     return {
         "items": list(Content(content().exclude(kind="settings"), many=True).data),
     }

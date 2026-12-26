@@ -293,11 +293,12 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
   const { items } = useSite()
   const templates = useQuery({
     queryKey: ['imports', 'templates'],
-    queryFn: () => api<Record<string, Spec>>('imports/templates'),
+    queryFn: ({ signal }) =>
+      api<Record<string, Spec>>('imports/templates', undefined, 'GET', signal),
   })
   const history = useQuery({
     queryKey: ['imports', 'history'],
-    queryFn: () => api<Batch[]>('imports/history'),
+    queryFn: ({ signal }) => api<Batch[]>('imports/history', undefined, 'GET', signal),
   })
   const [kind, select] = useState('faq'),
     [source, setSource] = useState(''),
@@ -314,7 +315,7 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
     [past, viewHistory] = useState(false)
   const library = useQuery({
     queryKey: ['admin', 'media'],
-    queryFn: () => api<FileAsset[]>('admin/media'),
+    queryFn: ({ signal }) => api<FileAsset[]>('admin/media', undefined, 'GET', signal),
     enabled:
       edit !== undefined ||
       !!review?.rows.some(({ before, after }) =>

@@ -9,7 +9,7 @@ from django.utils.html import escape, json_script
 
 from .models import live
 from .routes import BUILT_IN, DETAIL, PRIVATE, PUBLIC
-from .snapshot import revision
+from .snapshot import public_data, revision
 from .views import profile, public_bundle, public_settings
 
 
@@ -48,13 +48,19 @@ def sitemap(r):
     )
 
 
+@public_data
+def page_data(version):
+    config = public_settings(version)
+    bundle = public_bundle(version)
+    guest = json_script({**config, **bundle, "user": None}, "initial-site")
+    return config, bundle, guest
+
+
 def index(r, route=""):
     path = route.rstrip("/")
     parts = path.split("/")
     key = parts[0]
-    version = revision()
-    b = public_settings(version)
-    bundle = public_bundle(version)
+    b, bundle, guest = page_data(revision())
     items = bundle["items"]
 
     def find(kind, slug):
@@ -155,14 +161,14 @@ def index(r, route=""):
     )
     if valid:
         get_token(r)
-        initial = {
-            **b,
-            **bundle,
-            "user": profile(r.user) if r.user.is_authenticated else None,
-        }
+        script = guest
+        if r.user.is_authenticated:
+            script = json_script(
+                {**b, **bundle, "user": profile(r.user)}, "initial-site"
+            )
         template = template.replace(
             '<div id="root">',
-            str(json_script(initial, "initial-site")) + '<div id="root">',
+            str(script) + '<div id="root">',
         )
     return HttpResponse(
         template.replace("</head>", meta + "</head>"), status=200 if valid else 404

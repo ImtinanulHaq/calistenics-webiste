@@ -432,3 +432,24 @@ def test_admin_listing_query_budget(django_assert_num_queries):
         ]
     with django_assert_num_queries(3):
         assert listing("overview")["counts"]["Published"] == 0
+
+
+def test_single_snapshot_build_per_worker():
+    from concurrent.futures import ThreadPoolExecutor
+    from time import sleep
+
+    from .snapshot import public_data
+
+    calls = []
+
+    @public_data
+    def build(key):
+        calls.append(key)
+        sleep(0.01)
+        return key
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert list(pool.map(build, [1] * 8)) == [1] * 8
+    assert build(2) == 2
+    assert build(None) is None
+    assert calls == [1, 2, None]
