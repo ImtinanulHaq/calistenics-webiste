@@ -7,7 +7,9 @@ function Brand() {
   const { assets, name } = useSite()
   return (
     <Link className="brand" to="/">
-      {assets.logo && <img src={assets.logo.file} alt="" />}
+      {assets.logo && (
+        <img width="38" height="38" src={assets.logo.small || assets.logo.file} alt="" />
+      )}
       {name}
     </Link>
   )

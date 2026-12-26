@@ -1,13 +1,15 @@
-import { Importer } from '../components/Importer'
 import { MediaEditor, VideoSource, readFile } from '../components/MediaEditor'
 import { PageCopy } from '../components/PageCopy'
-import { useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Menu, Plus } from 'lucide-react'
 import { api, upload, useSite } from '../services/api'
 import { Modal, Photo } from '../components/Common'
 import type { Asset, Item } from '../types'
+const Importer = lazy(() =>
+  import('../components/Importer').then(({ Importer }) => ({ default: Importer })),
+)
 type Row = Partial<Item> & {
   id: string
   name?: string
@@ -615,7 +617,11 @@ export default function Admin() {
             </button>
           )}
         </div>
-        {section === 'imports' && <Importer labels={sections} />}
+        {section === 'imports' && (
+          <Suspense fallback={<p role="status">Loading importer…</p>}>
+            <Importer labels={sections} />
+          </Suspense>
+        )}
         {section === 'overview' && <PageCopy page={overview} image />}
         {section === 'settings' && (
           <p>
@@ -630,7 +636,11 @@ export default function Admin() {
             address or title.
           </p>
         )}
-        {isLoading && <p>Loading…</p>}
+        {isLoading && (
+          <div className="routeLoading" role="status">
+            <span className="sr-only">Loading…</span>
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         {loadError && (
           <p role="alert">
@@ -695,7 +705,7 @@ export default function Admin() {
             {rows.slice(page * 10, page * 10 + 10).map((row) => (
               <article className="adminRow" key={row.id}>
                 <div>
-                  {row.file && <Photo asset={row as Asset} />}
+                  {row.file && <Photo thumbnail asset={row as Asset} />}
                   <strong>{title(row)}</strong>
                   {section === 'settings' && <p>{row.body || row.slug}</p>}
                   {(row.image_data ||
@@ -712,7 +722,11 @@ export default function Admin() {
                       'activities',
                       'achievements',
                     ].includes(section)) && (
-                    <Photo asset={row.image_data || row.extra_data?.[0]} fallback={section} />
+                    <Photo
+                      thumbnail
+                      asset={row.image_data || row.extra_data?.[0]}
+                      fallback={section}
+                    />
                   )}
                   {section === 'pages' && (
                     <p>

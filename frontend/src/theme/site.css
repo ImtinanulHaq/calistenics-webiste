@@ -1310,3 +1310,27 @@ iframe {
     gap: 9px;
   }
 }
+
+.dashboard > div {
+  min-width: 0;
+}
+.routeLoading {
+  min-height: 65svh;
+}
+.routeLoading::before,
+.routeLoading::after {
+  display: block;
+  content: '';
+  border-radius: 6px;
+  background: var(--alt);
+  height: 3rem;
+  width: min(65%, 30rem);
+}
+.routeLoading::after {
+  margin-top: 2rem;
+  height: 30svh;
+  width: 100%;
+}
+.adminRow .contentPlaceholder {
+  width: 120px;
+}

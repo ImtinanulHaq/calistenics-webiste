@@ -5,7 +5,7 @@ import { Routes, Route, useLocation, Link } from 'react-router-dom'
 import { Nav, Footer } from '../layouts/Nav'
 import Home from '../pages/Home'
 import { Context, loadSite } from '../services/api'
-const Public = lazy(() => import('../pages/Public'))
+import Public from '../pages/Public'
 const Member = lazy(() => import('../pages/Member'))
 const Admin = lazy(() => import('../pages/Admin'))
 export function ErrorPage({ message, code }: { message: string; code?: string }) {
@@ -23,6 +23,14 @@ export function ErrorPage({ message, code }: { message: string; code?: string })
     </section>
   )
 }
+function Loading() {
+  return (
+    <div className="wrap page routeLoading" role="status">
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export default function App() {
   const { pathname } = useLocation()
   const { data, isLoading } = useQuery({ queryKey: ['site'], queryFn: loadSite })
@@ -37,12 +45,7 @@ export default function App() {
         (seo?.title || item?.title || kind.replaceAll('-', ' ') || data.tagline) + ' | ' + data.name
     }
   }, [pathname, data])
-  if (isLoading)
-    return (
-      <p className="wrap page" role="status">
-        Loading…
-      </p>
-    )
+  if (isLoading) return <Loading />
   if (!data)
     return <ErrorPage message={navigator.onLine ? 'Service unavailable' : 'You are offline'} />
   return (
@@ -51,8 +54,14 @@ export default function App() {
         Skip to content
       </a>
       <Nav />
-      <main id="main">
-        <Suspense fallback={<p role="status">Loading…</p>}>
+      <Suspense
+        fallback={
+          <main id="main">
+            <Loading />
+          </main>
+        }
+      >
+        <main id="main">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route
@@ -76,9 +85,9 @@ export default function App() {
             )}
             <Route path="*" element={<Public key={pathname} />} />
           </Routes>
-        </Suspense>
-      </main>
-      <Footer />
+        </main>
+        <Footer />
+      </Suspense>
     </Context.Provider>
   )
 }

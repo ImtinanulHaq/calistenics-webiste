@@ -20,6 +20,8 @@ http://127.0.0.1:9090 {
   file_server
  }
  handle_path /media/* {
+  @versioned path_regexp ^/[a-f0-9]{32}\.(webp|mp4)$
+  header @versioned Cache-Control "private, max-age=86400"
   root * /media-data
   file_server
  }

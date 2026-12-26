@@ -8,12 +8,16 @@ import { useSite } from '../services/api'
 export function Photo({
   asset,
   hero = false,
+  thumbnail = false,
   fallback,
 }: {
   asset?: Asset
   hero?: boolean
+  thumbnail?: boolean
   fallback?: string
 }) {
+  const [failed, setFailed] = useState<string>()
+  if (asset?.file && failed === asset.file) return <ContentPlaceholder kind={fallback || 'image'} />
   if (!asset?.file) return fallback ? <ContentPlaceholder kind={fallback} /> : null
   if (asset.file.split('?')[0].endsWith('.mp4'))
     return (
@@ -25,6 +29,10 @@ export function Photo({
   return (
     <img
       alt={asset.alt}
+      onError={() => setFailed(asset.file)}
+      width={thumbnail ? 426 : undefined}
+      height={thumbnail ? 300 : undefined}
+      decoding={hero ? 'auto' : 'async'}
       style={{ objectPosition: asset.x + '% ' + (hero && asset.y === 50 ? 20 : asset.y) + '%' }}
       loading={hero ? 'eager' : 'lazy'}
       fetchPriority={hero ? 'high' : 'auto'}
@@ -32,7 +40,9 @@ export function Photo({
       sizes={
         hero
           ? '(max-width:500px) 320px, (max-width:760px) 100vw, 62vw'
-          : '(max-width:760px) 92vw, 40vw'
+          : thumbnail
+            ? 'auto, (max-width:760px) 92vw, 40vw'
+            : '(max-width:760px) 92vw, 40vw'
       }
       src={asset.file}
     />
@@ -109,7 +119,7 @@ export function MapView({ item }: { item: Item }) {
   return (
     <article className="panel">
       <div className="thumb">
-        <Photo asset={item.image_data || item.extra_data[0]} fallback={item.kind} />
+        <Photo thumbnail asset={item.image_data || item.extra_data[0]} fallback={item.kind} />
       </div>
       <h3>{item.title}</h3>
       <p>{item.body}</p>
@@ -198,7 +208,7 @@ export function Collection({ rows }: { rows: Item[] }) {
           const content = (
             <>
               <div className="thumb">
-                <Photo asset={x.image_data || x.extra_data[0]} fallback={x.kind} />
+                <Photo thumbnail asset={x.image_data || x.extra_data[0]} fallback={x.kind} />
                 {x.sample && <span>{x.kind === 'shop' ? 'Illustrative image' : 'Sample'}</span>}
               </div>
               <div className="tileText">

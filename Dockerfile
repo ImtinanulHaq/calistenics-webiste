@@ -18,6 +18,7 @@ RUN python -m pip uninstall -y pip && useradd -u 10001 -m app && install -d -o a
 COPY --from=video /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=pythonbuild /deps /usr/local
 COPY --from=build /ui/dist /frontend/dist
+RUN python -m whitenoise.compress /frontend/dist/assets
 WORKDIR /app
 COPY backend/apps apps
 COPY backend/config config

@@ -40,6 +40,7 @@ MIDDLEWARE = [
 ]
 WHITENOISE_ROOT = BASE_DIR.parent / "frontend/dist"
 WHITENOISE_INDEX_FILE = False
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/[^/]+-[A-Za-z0-9_-]{8}\.(js|css|woff2?)$"
 WHITENOISE_ALLOW_ALL_ORIGINS = False
 url = urlsplit(required("DATABASE_URL"))
 if (
