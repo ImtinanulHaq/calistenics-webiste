@@ -43,6 +43,10 @@ def imports(request, action):
                 }
             )
         raise ValidationError("Choose templates or history.")
+    # The request carries escaped JSON text plus per-record review decisions.
+    length = request.META.get("CONTENT_LENGTH") or ""
+    if not length.isdecimal() or len(length) > 8 or int(length) > 2_100_000:
+        return Response({"error": "Choose a JSON file up to 1 MB."}, 413)
     if not isinstance(request.data, dict):
         raise ValidationError("Choose a JSON import file.")
     limit("content-import:" + str(request.user.pk), 200, 3600)

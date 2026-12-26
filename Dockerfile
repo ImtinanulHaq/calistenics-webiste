@@ -13,7 +13,8 @@ RUN --mount=type=bind,source=backend/wheels,target=/wheels \
     pip install --find-links=/wheels --no-cache-dir --require-hashes --prefix=/deps -r /requirements.txt -r /render.txt
 FROM python:3.13.18-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 ENV HOME=/tmp PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-RUN useradd -u 10001 -m app && install -d -o app /media-data /static-data /pending
+# Keep package installation and its bundled dependencies in the builder.
+RUN python -m pip uninstall -y pip && useradd -u 10001 -m app && install -d -o app /media-data /static-data /pending
 COPY --from=video /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=pythonbuild /deps /usr/local
 COPY --from=build /ui/dist /frontend/dist
