@@ -20,7 +20,7 @@ docker compose -f docker-compose.prod.yml config -q
 node e2e/load.mjs
 node e2e/load.mjs --burst
 docker compose exec -T backend python manage.py shell < e2e/capacity.py
-docker compose exec -T backend python manage.py shell < e2e/concurrent.py
+docker compose exec -T backend python manage.py shell < e2e/session_race.py
 node e2e/flows.mjs
 docker compose exec -T backend python manage.py shell < e2e/performance.py
 make test-render
