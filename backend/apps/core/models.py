@@ -139,7 +139,7 @@ def live():
 
 
 def brand():
-    values = {item.slug: item.body for item in live().filter(kind="settings")}
+    values = dict(live().filter(kind="settings").values_list("slug", "body"))
     return {
         k: values.get(k) or os.getenv("BRAND_" + k.upper(), "")
         for k in [

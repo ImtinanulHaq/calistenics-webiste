@@ -7,8 +7,9 @@ from django.http import HttpResponse
 from django.middleware.csrf import get_token
 from django.utils.html import escape, json_script
 
-from .models import brand, live
+from .models import live
 from .routes import BUILT_IN, DETAIL, PRIVATE, PUBLIC
+from .snapshot import revision
 from .views import profile, public_bundle, public_settings
 
 
@@ -51,24 +52,31 @@ def index(r, route=""):
     path = route.rstrip("/")
     parts = path.split("/")
     key = parts[0]
-    item = live().filter(kind="pages", slug=key).first()
+    version = revision()
+    b = public_settings(version)
+    bundle = public_bundle(version)
+    items = bundle["items"]
+
+    def find(kind, slug):
+        return next((i for i in items if i["kind"] == kind and i["slug"] == slug), None)
+
+    item = find("pages", key)
     title = key.replace("-", " ").title()
     valid = path in [""] + PUBLIC + PRIVATE or (
         len(parts) == 1 and bool(item) and key != "404"
     )
     if len(parts) == 2 and key in DETAIL:
-        item = live().filter(kind=key, slug=parts[1]).first()
+        item = find(key, parts[1])
         valid = bool(item)
     if not valid:
-        item = live().filter(kind="pages", slug="404").first()
+        item = find("pages", "404")
         title = "Page not found"
-    b = brand()
     base = origin(r)
     url = base + "/" + path
-    seo = live().filter(kind="seo", slug=key or "home").first()
-    title = (seo or item).title if seo or item else title or b["tagline"]
+    seo = find("seo", key or "home")
+    title = (seo or item)["title"] if seo or item else title or b["tagline"]
     desc = (
-        (seo or item).body[:190]
+        (seo or item)["body"][:190]
         if seo or item
         else b["tagline"] + " · " + b["location"]
     )
@@ -82,13 +90,17 @@ def index(r, route=""):
             ],
         },
     ]
-    if item and item.starts:
+    if item and item["starts"]:
+        location = next(
+            (i["title"] for i in items if i["id"] == str(item["location"])),
+            item["details"],
+        )
         data.append(
             {
                 "@type": "Event",
                 "name": title,
-                "startDate": item.starts.isoformat(),
-                "location": item.location.title if item.location else item.details,
+                "startDate": item["starts"],
+                "location": location,
             }
         )
     if key == "faq":
@@ -98,42 +110,33 @@ def index(r, route=""):
                 "mainEntity": [
                     {
                         "@type": "Question",
-                        "name": q.title,
-                        "acceptedAnswer": {"@type": "Answer", "text": q.body},
+                        "name": q["title"],
+                        "acceptedAnswer": {"@type": "Answer", "text": q["body"]},
                     }
-                    for q in live().filter(kind="faq")
+                    for q in items
+                    if q["kind"] == "faq"
                 ],
             }
         )
     meta = f'<title>{escape(name)}</title><link rel="canonical" href="{escape(url)}"><meta name="description" content="{escape(desc)}">'
     if not path:
-        hero = (
-            live().filter(kind="homepage", slug="hero").select_related("image").first()
-        )
-        if hero and hero.image and hero.image.small and not hero.image.hidden:
-            meta += f'<link rel="preload" as="image" fetchpriority="high" href="{hero.image.file.url}" imagesrcset="{hero.image.small.url} 720w, {hero.image.file.url} 2000w" imagesizes="(max-width:500px) 320px, (max-width:760px) 100vw, 62vw">'
+        hero = find("homepage", "hero")
+        cover = hero and (hero["image_data"] or next(iter(hero["extra_data"]), None))
+        if cover and cover["small"]:
+            small, full = escape(cover["small"]), escape(cover["file"])
+            meta += f'<link rel="preload" as="image" fetchpriority="high" href="{full}" imagesrcset="{small} 720w, {full} 2000w" imagesizes="(max-width:500px) 320px, (max-width:760px) 100vw, 62vw">'
     if not valid or key in PRIVATE:
         meta += '<meta name="robots" content="noindex">'
-    assets = {
-        x.slug: x.image
-        for x in live()
-        .filter(kind="settings", slug__in=["favicon", "share"])
-        .select_related("image")
-        if x.image and not x.image.hidden
-    }
-    if "favicon" in assets and assets["favicon"].file:
-        meta += f'<link rel="icon" href="{assets["favicon"].file.url}">'
-    image = (
-        item.image
-        if item and item.image and not item.image.hidden
-        else assets.get("share")
-    )
+    assets = b["assets"]
+    if "favicon" in assets and assets["favicon"]["file"]:
+        meta += f'<link rel="icon" href="{escape(assets["favicon"]["file"])}">'
+    image = (item and item["image_data"]) or assets.get("share")
     for k, v in {
         "title": name,
         "description": desc,
         "url": url,
         "type": "website",
-        "image": urljoin(base, image.file.url) if image and image.file else "",
+        "image": urljoin(base, image["file"]) if image and image["file"] else "",
         "card": "summary_large_image",
     }.items():
         meta += f'<meta property="og:{k}" content="{escape(v)}"><meta name="twitter:{k}" content="{escape(v)}">'
@@ -153,8 +156,8 @@ def index(r, route=""):
     if valid:
         get_token(r)
         initial = {
-            **public_settings(),
-            **public_bundle(),
+            **b,
+            **bundle,
             "user": profile(r.user) if r.user.is_authenticated else None,
         }
         template = template.replace(

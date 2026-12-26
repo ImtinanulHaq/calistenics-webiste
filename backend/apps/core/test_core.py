@@ -391,3 +391,44 @@ def test_authorised_instagram_cover(monkeypatch, settings, tmp_path):
         assert account_clip("abc")["image"] == result["image"]
         assert fetch.call_count == 4
         assert fetch.call_args.kwargs["allow_redirects"] is False
+
+
+def test_public_snapshot_does_not_store_sessions(django_assert_num_queries):
+    from django.test import Client
+
+    member = User.objects.create(email="private@example.test", name="Private")
+    signed_in = Client()
+    signed_in.force_login(member)
+    Entry.objects.create(kind="faq", slug="example", title="Visible", published=True)
+    with (
+        patch("apps.core.seo.revision", return_value=object()),
+        patch("apps.core.seo.requests.get") as http,
+    ):
+        http.return_value.text = '<head></head><div id="root"></div>'
+        personal = signed_in.get("/faq")
+        assert member.email.encode() in personal.content
+        with django_assert_num_queries(0):
+            anonymous = Client().get("/faq")
+        assert member.email.encode() not in anonymous.content
+        assert b"Visible" in anonymous.content
+        assert (
+            personal["Cache-Control"]
+            == anonymous["Cache-Control"]
+            == "private, no-store"
+        )
+
+
+def test_admin_listing_query_budget(django_assert_num_queries):
+    from .views import listing
+
+    for i in range(4):
+        clip = Media.objects.create(alt=str(i), file=f"{i}.mp4", status="ready")
+        Entry.objects.create(kind="reels", slug=str(i), title=str(i), video=clip)
+    with django_assert_num_queries(2):
+        assert len(listing("reels")) == 4
+    with django_assert_num_queries(4):
+        assert sorted(row["usage"] for row in listing("media")) == [
+            [str(i)] for i in range(4)
+        ]
+    with django_assert_num_queries(3):
+        assert listing("overview")["counts"]["Published"] == 0

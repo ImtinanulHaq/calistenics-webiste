@@ -3,7 +3,7 @@ import os
 from django.core.cache import cache
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -33,6 +33,7 @@ from .models import (
 from .routes import ERROR_PAGES, PRIVATE
 from .serializers import Asset, Contact, Content
 from .services import account, allowed, profile, reserve
+from .snapshot import public_data, revision
 
 
 def health(request):
@@ -54,9 +55,10 @@ def content():
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def config(r):
-    return Response(public_settings())
+    return Response(public_settings(revision()))
 
 
+@public_data
 def public_settings():
     return {
         **brand(),
@@ -77,9 +79,10 @@ def session(r):
     return Response({"user": profile(r.user) if r.user.is_authenticated else None})
 
 
+@public_data
 def public_bundle():
     return {
-        "items": Content(content().exclude(kind="settings"), many=True).data,
+        "items": list(Content(content().exclude(kind="settings"), many=True).data),
     }
 
 
@@ -87,27 +90,26 @@ def public_bundle():
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def public(r, kind=None, slug=None):
+    if not kind:
+        return Response(public_bundle(revision()))
     items = content().exclude(kind="settings")
-    if kind:
-        items = items.filter(kind=kind)
+    items = items.filter(kind=kind)
     if slug:
         return Response(Content(get_object_or_404(items, slug=slug)).data)
     if q := r.GET.get("q"):
         items = items.filter(title__icontains=q[:100])
     if r.GET.get("order") in ["title", "-starts", "starts"]:
         items = items.order_by(r.GET["order"])
-    if kind:
-        raw = r.GET.get("page", "1")
-        if not raw.isdecimal() or len(raw) > 6 or int(raw) < 1:
-            raise ValidationError("Invalid page number.")
-        offset = (int(raw) - 1) * 30
-        return Response(
-            {
-                "count": items.count(),
-                "items": Content(items[offset : offset + 30], many=True).data,
-            }
-        )
-    return Response(public_bundle())
+    raw = r.GET.get("page", "1")
+    if not raw.isdecimal() or len(raw) > 6 or int(raw) < 1:
+        raise ValidationError("Invalid page number.")
+    offset = (int(raw) - 1) * 30
+    return Response(
+        {
+            "count": items.count(),
+            "items": Content(items[offset : offset + 30], many=True).data,
+        }
+    )
 
 
 @extend_schema(request=dict, responses=dict)
@@ -166,11 +168,14 @@ def me(r, action=None, id=None):
 
 def listing(section):
     if section == "overview":
+        counts = live().aggregate(
+            Members=Count("pk", filter=Q(kind="community")),
+            Published=Count("pk"),
+            Samples=Count("pk", filter=Q(sample=True)),
+        )
         return {
             "counts": {
-                "Members": live().filter(kind="community").count(),
-                "Published": live().count(),
-                "Samples": live().filter(sample=True).count(),
+                **counts,
                 "Default images": Media.objects.filter(
                     slot__isnull=False,
                     hidden=False,
@@ -204,20 +209,26 @@ def listing(section):
             )[:500]
         )
     if section == "media":
+        serializer = Asset()
+        media = Media.objects.prefetch_related(
+            Prefetch("entries", queryset=Entry.objects.only("title", "image_id")),
+            Prefetch("additional", queryset=Entry.objects.only("title")),
+            Prefetch("videos", queryset=Entry.objects.only("title", "video_id")),
+        )
         return [
-            Asset(m).data
+            serializer.to_representation(m)
             | {
                 "usage": [
                     e.title
                     for e in [*m.entries.all(), *m.additional.all(), *m.videos.all()]
                 ]
             }
-            for m in Media.objects.prefetch_related("entries", "additional", "videos")
+            for m in media
         ]
     return Content(
         Entry.objects.filter(kind=section)
         .annotate(has_pdf=Exists(ProgramPDF.objects.filter(program=OuterRef("pk"))))
-        .select_related("image")
+        .select_related("image", "video")
         .prefetch_related("extras"),
         many=True,
         context={"admin": True},
