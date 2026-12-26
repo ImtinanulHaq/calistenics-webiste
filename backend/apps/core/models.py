@@ -153,3 +153,11 @@ def brand():
             "facebook",
         ]
     }
+
+
+class ImportBatch(Record):
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    section = models.CharField(max_length=20)
+    report = models.JSONField()
+    changes = models.JSONField(default=list)
+    reversed_at = models.DateTimeField(null=True)

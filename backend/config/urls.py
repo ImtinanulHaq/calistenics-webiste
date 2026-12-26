@@ -6,9 +6,11 @@ from apps.accounts.views import authentication
 from apps.core import seo
 from apps.core import views as v
 from apps.core.documents import download
+from apps.core.importer.views import imports
 from apps.core.validation import metadata
 
 urlpatterns = [
+    path("api/v1/imports/<slug:action>/", imports),
     path("api/v1/video-metadata/", metadata),
     path("api/v1/programs/<slug:slug>/pdf/", download),
     path("health/", v.health),
