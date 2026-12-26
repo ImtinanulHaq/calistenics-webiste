@@ -30,3 +30,8 @@ test-directories:
 test-render:
 	docker build -t fitness-render .
 	e2e/render-smoke
+
+.PHONY: test-imports
+test-imports:
+	cd frontend && npm run build
+	backend/.venv/bin/python e2e/page_editor.py --imports

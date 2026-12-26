@@ -82,7 +82,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     str(
                         project
                         / (
-                            "e2e/directories.mjs"
+                            "e2e/importer.mjs"
+                            if "--imports" in sys.argv
+                            else "e2e/directories.mjs"
                             if "--directories" in sys.argv
                             else "e2e/page_editor.mjs"
                         )

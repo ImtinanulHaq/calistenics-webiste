@@ -86,6 +86,27 @@ from apps.core.models import Entry,Media
 from apps.core.documents import save_pdf
 from PIL import Image
 assert not settings.DEBUG
+from apps.accounts.models import User
+from rest_framework.test import APIClient
+import json
+owner=User.objects.create(email='import@example.test',role='owner',name='Import smoke')
+api=APIClient()
+api.force_authenticate(owner)
+def request(action,**data):
+    res=api.post('/api/v1/imports/'+action+'/', data,format='json',secure=True,HTTP_HOST='localhost')
+    assert res.status_code==200,(action,res.status_code,res.content[:120])
+    return res.json()
+def apply(mode,records):
+    args=dict(section='faq',text=json.dumps(dict(schema_version='1.0',section='faq',operation=mode,records=records)))
+    preview=request('preview',**args)
+    assert preview['ticket'],preview['rows'][0]
+    return request('confirm',ticket=preview['ticket'],**args)
+rows=[dict(slug='qa-import-'+str(i),title='Test '+str(i),body='Original',published=True) for i in range(100)]
+assert apply('create',rows)['created_count']==100
+change=apply('update',[dict(slug=rows[0]['slug'],body='Change')])
+request('rollback',id=change['id'])
+assert Entry.objects.get(kind='faq',slug=rows[0]['slug']).body=='Original'
+print("100 imported entries and safe update reversal passed")
 f=io.BytesIO()
 Image.new("RGB",(80,80)).save(f,"PNG")
 upload(Media(alt="Smoke photo"),SimpleUploadedFile("photo.png",f.getvalue()))
@@ -102,7 +123,8 @@ docker rm -fv "$web" >/dev/null
 start
 docker exec -i "$web" python manage.py shell <<'PY'
 import requests
-from apps.core.models import Media
+from apps.core.models import Media,ImportBatch,Entry
+assert ImportBatch.objects.count()==2 and Entry.objects.filter(kind='faq',slug__startswith='qa-import-').count()==100
 from django.db import connection
 with connection.cursor() as c:
     c.execute("select has_schema_privilege('anon','fitness','usage'), has_schema_privilege('authenticated','fitness','usage')")
