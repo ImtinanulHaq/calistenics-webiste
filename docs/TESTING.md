@@ -28,6 +28,8 @@ Run large scans and browser checks separately on memory-constrained machines. On
 
 ## Community release checks — 2026-12-26
 
+- Chromium saved and rendered title and body changes on all 26 seeded pages, a new page, the homepage, Planche, Beginner and Parallettes. A reserved slug was rejected without losing form values. Changing the WhatsApp setting in a temporary database updated the Community and Shop destinations.
+- A Chromium smoke check captured the homepage at 390 and 1440 pixels in both themes.
 - `make verify` passed locally. 36 Django tests with 81.03% statement coverage, 9 frontend tests, migration drift check, Vite, Compose health and HTTP checks passed. ESLint reported 11 object injection warnings and no errors. HSTS subdomains and preload are intentionally off.
 - `node e2e/flows.mjs` passed staff login through Mailpit, event publishing, media upload, existing member booking and cancellation, password reset, mobile navigation and themes.
 - `make test-directories` needs ffmpeg and Chromium. It uses an isolated database and synthetic media. Verified public rendering of manually added profiles, a cropped product album, WhatsApp order link, program PDF download, event cover, location, uploaded video and linked videos. Checked horizontal overflow at 320, 390, 768 and 1440 pixels. No order was sent.

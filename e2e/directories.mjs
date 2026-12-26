@@ -84,11 +84,24 @@ try {
     console.log("Verified", route);
   }
   await edit.goto("/admin");
+  await choose("Brand settings");
+  await edit.getByLabel("Search records").fill("whatsapp");
+  await button(
+    edit.locator(".adminRow").filter({ hasText: /whatsapp/i }),
+    "Edit",
+  ).click();
+  await fill("body", "+923000000000");
+  await save();
+  await edit.getByLabel("Search records").fill("");
   await add("Community members", "Community sample");
   await input("category").selectOption("Beginner");
   await attach("Upload image");
   await save();
   await check("/community", "Community sample");
+  await expect(view.locator('main a[href*="wa.me"]')).toHaveAttribute(
+    "href",
+    "https://wa.me/923000000000",
+  );
   await expect(view.locator(".memberCount strong")).toHaveText("1");
   await add("Athletes", "Athlete sample");
   await input("category").selectOption("Advanced");
@@ -108,6 +121,11 @@ try {
   await attach("Upload another");
   await save();
   await check("/shop/travel-bars", "PKR 1500");
+  await expect(view.locator("main")).toContainText("Advance payment required");
+  await expect(view.locator('main a[href*="wa.me"]')).toHaveAttribute(
+    "href",
+    /^https:\/\/wa\.me\/923000000000\?/,
+  );
   await expect(view.locator(".feature img")).toHaveCount(2);
   expect(
     new URL(

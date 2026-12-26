@@ -531,7 +531,11 @@ export default function Admin() {
   const rows = Array.isArray(data)
     ? data.filter(
         (r) =>
-          JSON.stringify(r).toLowerCase().includes(search.toLowerCase()) &&
+          Object.values(r).some(
+            (value) =>
+              typeof value === 'string' &&
+              value.toLowerCase().includes(search.trim().toLowerCase()),
+          ) &&
           (!status || (r.deleted ? 'Trash' : r.published ? 'Published' : 'Draft') === status),
       )
     : []
@@ -687,12 +691,6 @@ export default function Admin() {
                   <strong>{title(row)}</strong>
                   {section === 'settings' && <p>{row.body || row.slug}</p>}
                   {row.image_data && <Photo asset={row.image_data} />}
-                  {section === 'settings' && (
-                    <p>
-                      Edit WhatsApp, contact email and social profiles here. Replace sample
-                      addresses before opening orders. Keep the setting keys unchanged.
-                    </p>
-                  )}
                   {section === 'pages' && (
                     <p>
                       {row.published && !row.deleted ? (
