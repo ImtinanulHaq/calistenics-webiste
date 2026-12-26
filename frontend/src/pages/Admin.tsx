@@ -120,7 +120,7 @@ function Editor({
     setDirty(true)
   }
   function cancel() {
-    if (saving || attaching) return
+    if (saving) return
     if (!dirty || confirm('Discard unsaved changes?')) close()
   }
   function value(k: string) {
@@ -253,7 +253,13 @@ function Editor({
         ) : (
           <>
             {section === 'reels' && (
-              <VideoSource row={row} assets={assets} refresh={refresh} block={block} />
+              <VideoSource
+                selectCover={(id) => select((current) => current || id)}
+                row={row}
+                assets={assets}
+                refresh={refresh}
+                block={block}
+              />
             )}
             {input('title', directory ? 'Name' : 'Title', 'text', true)}
             {section === 'programs' && (
@@ -316,7 +322,11 @@ function Editor({
               </>
             )}
             {(isPage || section === 'settings') && row.id ? (
-              <p>Page address · /{row.slug}</p>
+              <p>
+                {section === 'settings'
+                  ? 'Setting key · ' + row.slug
+                  : 'Page address · /' + row.slug}
+              </p>
             ) : (
               input('slug', 'Slug · use lowercase letters and hyphens')
             )}

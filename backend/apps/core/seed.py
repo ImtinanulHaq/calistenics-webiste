@@ -4,6 +4,8 @@ import math
 from pathlib import Path
 
 from django.conf import settings
+from django.db.models import Value
+from django.db.models.functions import Concat
 from django.utils.text import slugify
 from PIL import Image, ImageDraw
 
@@ -95,7 +97,10 @@ def seed():
         "avatar",
     ]:
         media = asset(key) if key in ["logo", "favicon", "share", "avatar"] else None
-        if Seed.objects.get_or_create(key="settings/" + key)[1]:
+        if (
+            Seed.objects.get_or_create(key="settings/" + key)[1]
+            and not Entry.objects.filter(kind="settings", slug=key).exists()
+        ):
             Entry.objects.create(
                 kind="settings",
                 slug=key,
@@ -177,8 +182,8 @@ def seed():
             n,
             k,
             position=i,
-            link="/join" if not i else "/" + k,
-            details="Join the community" if not i else "",
+            link="/community" if not i else "/" + k,
+            details="Meet the community" if not i else "",
             steps="Explore programs" if not i else "",
             category="/programs" if not i else "",
         )
@@ -397,8 +402,41 @@ def seed():
         Entry.objects.filter(
             kind__in=["pages", "homepage", "navigation", "seo"],
             slug__in=["gallery", "join", "signup"],
-        ).update(kind="archive", published=False)
-        Entry.objects.filter(kind="gallery").update(kind="archive", published=False)
+        ).update(kind=Concat(Value("old_"), "kind"), published=False)
+        Entry.objects.filter(kind="settings", slug="contact", body="").update(
+            body="team@calisthenics.example"
+        )
+        Entry.objects.filter(
+            kind="pages",
+            slug="privacy",
+            body__contains="manage applications and reserve places. Email delivery uses an SMTP provider.",
+        ).update(
+            body="Draft for legal review\n\nWe use account information for authentication and event reservations. The team manages public community and athlete profiles with permission. Contact us to correct or remove a listing. Video previews and maps may connect to external providers. We use email services to deliver codes."
+        )
+        Entry.objects.filter(
+            kind="pages",
+            slug="terms",
+            body__endswith="Catalogue previews are not offers for sale.",
+        ).update(
+            body="Draft for legal review\n\nUse your own contact information. Under 18s need guardian consent. Training is voluntary. Confirm availability, delivery and payment terms directly with the team before paying. Orders are dispatched after payment verification."
+        )
+        if not Entry.objects.filter(kind="locations").exists():
+            Entry.objects.create(
+                kind="locations",
+                slug="training-spot",
+                title="Training spot · replace before publishing",
+                body="Faisalabad, Punjab, Pakistan",
+                link="https://www.google.com/maps/search/?api=1&query=Faisalabad",
+                published=False,
+                sample=True,
+            )
+        for clip in Entry.objects.filter(kind="reels", link="").exclude(shortcode=""):
+            clip.link = f"https://www.instagram.com/reel/{clip.shortcode}/"
+            clip.category = "instagram"
+            clip.save(update_fields=["link", "category"])
+        Entry.objects.filter(kind="gallery").update(
+            kind=Concat(Value("old_"), "kind"), published=False
+        )
         Entry.objects.filter(
             kind="navigation",
             link__in=["/join", "/login", "/account", "/signup", "/gallery"],
@@ -456,4 +494,4 @@ def seed():
             if updated:
                 row.update(body=updated)
             else:
-                row.update(kind="archive", published=False)
+                row.update(kind=Concat(Value("old_"), "kind"), published=False)

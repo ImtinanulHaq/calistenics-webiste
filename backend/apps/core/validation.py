@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import requests
 from django.core.validators import validate_email
+from drf_spectacular.utils import extend_schema
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -40,6 +41,7 @@ def external(url):
     return "youtube", key, "https://www.youtube.com/watch?v=" + key
 
 
+@extend_schema(request=dict, responses=dict)
 @api_view(["POST"])
 def metadata(request):
     if not request.user.staff:
@@ -49,6 +51,10 @@ def metadata(request):
     headers = {}
     endpoint = "https://www.youtube.com/oembed"
     if provider == "instagram":
+        from apps.reels.instagram import account_clip
+
+        if result := account_clip(code):
+            return Response(result)
         endpoint = "https://graph.facebook.com/v27.0/instagram_oembed"
         if token := os.getenv("META_OEMBED_TOKEN"):
             headers["Authorization"] = "Bearer " + token

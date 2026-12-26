@@ -51,6 +51,8 @@ export function MediaEditor({
   }, [file])
   useEffect(() => {
     if (!url || isVideo !== false) return
+    setReady(false)
+    if (library) block(true)
     let mounted = true
     const img = new Image()
     img.onload = () => {
@@ -82,6 +84,7 @@ export function MediaEditor({
           }
           const result = new File([blob], 'photo.webp', { type: 'image/webp' })
           library?.(result)
+          if (library) block(false)
           setReady(true)
         },
         'image/webp',
@@ -93,7 +96,7 @@ export function MediaEditor({
     return () => {
       mounted = false
     }
-  }, [url, isVideo, ratio, zoom, x, y, library])
+  }, [url, isVideo, ratio, zoom, x, y, library, block])
   async function attach() {
     if (!file || !onAttach || busy) return
     setBusy(true)
@@ -155,6 +158,7 @@ export function MediaEditor({
           onChange={(e) => {
             const f = e.target.files?.[0]
             library?.(undefined)
+            if (library) block(false)
             say('')
             setReady(false)
             scale(1)
@@ -167,6 +171,7 @@ export function MediaEditor({
               setFile(undefined)
               return
             }
+            if (library) block(!!f)
             setFile(f)
             if (f?.type.startsWith('video')) library?.(f)
           }}
@@ -182,7 +187,10 @@ export function MediaEditor({
                 if (e.currentTarget.duration > 180) {
                   say('Trim your video to 3 minutes or less.')
                   library?.(undefined)
-                } else setReady(true)
+                } else {
+                  setReady(true)
+                  if (library) block(false)
+                }
               }}
             />
           ) : (
@@ -264,8 +272,10 @@ export function VideoSource({
   row,
   assets,
   refresh,
+  selectCover,
   block,
 }: {
+  selectCover: (id: string) => void
   row: Partial<Item>
   assets: Asset[]
   refresh: () => Promise<void>
@@ -285,15 +295,21 @@ export function VideoSource({
     const timer = setTimeout(async () => {
       try {
         say('Looking up public information…')
-        const result = await api<{ title: string; author: string; thumbnail: string }>(
-          'video-metadata',
-          { url: link },
-        )
+        const result = await api<{
+          title: string
+          author: string
+          thumbnail: string
+          image?: string
+        }>('video-metadata', { url: link })
         if (!active) return
         const title = field.current?.form?.elements.namedItem('title') as HTMLInputElement
         const body = field.current?.form?.elements.namedItem('body') as HTMLTextAreaElement
         if (!title.value) title.value = result.title
         if (!body.value && result.author) body.value = result.author
+        if (result.image) {
+          await refresh()
+          if (active) selectCover(result.image)
+        }
         show(result.thumbnail)
         say(
           result.thumbnail

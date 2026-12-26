@@ -162,7 +162,13 @@ def test_pdf():
     d = {"title": "A", "published": True, "pdf": "invalid"}
     assert owner.post(url, d, format="json").status_code == 400
     assert not Entry.objects.exists()
-    raw = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\nxref\nstartxref\n44\n%%EOF"
+    from pypdf import PdfWriter
+
+    output = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(120, 120)
+    writer.write(output)
+    raw = output.getvalue()
     d["pdf"] = base64.b64encode(raw).decode()
     result = owner.post(url, d, format="json").json()
     link = "/api/v1/programs/a/pdf/"
@@ -352,3 +358,36 @@ def test_contact_fields_and_maps():
         ).status_code
         == 200
     )
+
+
+def test_authorised_instagram_cover(monkeypatch, settings, tmp_path):
+    from apps.reels.instagram import account_clip, cover
+
+    settings.MEDIA_ROOT = tmp_path
+    monkeypatch.setenv("INSTAGRAM_ACCESS_TOKEN", "fixture")
+    assert cover("abc", "https://cdninstagram.com.example.org/x.jpg", "") is None
+    buf = io.BytesIO()
+    Image.new("RGB", (100, 150)).save(buf, format="JPEG")
+    with patch("apps.reels.instagram.requests.get") as fetch:
+        response = fetch.return_value
+        response.json.return_value = {
+            "data": [
+                {"permalink": "https://www.instagram.com/reel/abc2/"},
+                {
+                    "permalink": "https://www.instagram.com/reel/abc/",
+                    "caption": "Routine\nTry this",
+                    "thumbnail_url": "https://x.cdninstagram.com/x.jpg",
+                },
+            ]
+        }
+        download = response.__enter__.return_value
+        download.status_code = 200
+        download.headers = {"Content-Type": "image/jpeg"}
+        download.iter_content.return_value = [buf.getvalue()]
+        assert account_clip("missing") is None
+        result = account_clip("abc")
+        assert result["title"] == "Routine"
+        assert result["thumbnail"].endswith(".webp")
+        assert account_clip("abc")["image"] == result["image"]
+        assert fetch.call_count == 4
+        assert fetch.call_args.kwargs["allow_redirects"] is False

@@ -206,8 +206,13 @@ def listing(section):
     if section == "media":
         return [
             Asset(m).data
-            | {"usage": [e.title for e in [*m.entries.all(), *m.additional.all()]]}
-            for m in Media.objects.prefetch_related("entries", "additional")
+            | {
+                "usage": [
+                    e.title
+                    for e in [*m.entries.all(), *m.additional.all(), *m.videos.all()]
+                ]
+            }
+            for m in Media.objects.prefetch_related("entries", "additional", "videos")
         ]
     return Content(
         Entry.objects.filter(kind=section)
@@ -251,7 +256,12 @@ def change(r, section, id):
         return
     if section == "media":
         m = get_object_or_404(Media.objects.select_for_update(), pk=id) if id else None
-        if m and m.entries.filter(kind="settings").exists():
+        if m and (
+            m.entries.filter(kind__in=["settings", "community", "athletes"]).exists()
+            or m.additional.filter(
+                kind__in=["settings", "community", "athletes"]
+            ).exists()
+        ):
             allowed(r.user, "settings")
         if m and m.status == "processing" and "upload" in r.FILES:
             raise ValidationError("Wait for processing.")
@@ -271,9 +281,6 @@ def change(r, section, id):
                         lambda path=key: default_storage.delete(path), robust=True
                     )
             m.delete()
-            transaction.on_commit(
-                lambda: [f.delete(save=False) for f in [m.file, m.small] if f]
-            )
             return
         s = Asset(m, data=d, partial=bool(m))
         s.is_valid(raise_exception=True)

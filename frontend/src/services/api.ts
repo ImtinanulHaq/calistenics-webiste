@@ -71,7 +71,7 @@ export async function loadSite(): Promise<Site> {
   return { ...config, ...content, ...session }
 }
 export function upload(path: string, data: FormData, progress: (n: number) => void) {
-  return new Promise<{id:string;status:string}>((resolve, reject) => {
+  return new Promise<{ id: string; status: string }>((resolve, reject) => {
     const req = new XMLHttpRequest()
     req.open('POST', '/api/v1/' + path + '/')
     req.setRequestHeader('X-CSRFToken', csrf())

@@ -1,9 +1,11 @@
 import base64
 import re
+from io import BytesIO
 
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_safe
+from pypdf import PdfReader
 from rest_framework.exceptions import ValidationError
 
 from .models import ProgramPDF
@@ -31,6 +33,21 @@ def save_pdf(entry, encoded):
         raise ValidationError(
             "Use a valid, unencrypted PDF without scripts or embedded files, up to 5 MB."
         )
+    try:
+        reader = PdfReader(BytesIO(raw), strict=True)
+        root = reader.root_object
+        if (
+            reader.is_encrypted
+            or "/OpenAction" in root
+            or "/AA" in root
+            or reader.attachments
+            or not 1 <= len(reader.pages) <= 500
+        ):
+            raise ValueError
+    except Exception:
+        raise ValidationError(
+            "Choose a readable PDF with 1–500 pages and no attachments."
+        ) from None
     ProgramPDF.objects.update_or_create(program=entry, defaults={"data": raw})
 
 

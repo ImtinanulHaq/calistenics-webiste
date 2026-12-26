@@ -15,6 +15,8 @@ export function Contacts({ product, athlete }: { product?: Item; athlete?: Item 
       '/shop/' +
       product.slug
     : ''
+  const instructions =
+    product && site.items.find((x) => x.kind === 'pages' && x.slug === 'shop')?.details
   const wa = whatsapp?.replace(/\D/g, '')
   const ig = instagram && !instagram.includes('/your_community')
   const fb = facebook && !facebook.includes('/your_community')
@@ -22,12 +24,7 @@ export function Contacts({ product, athlete }: { product?: Item; athlete?: Item 
   if (athlete && !wa && !ig && !fb) return null
   return (
     <div className="contactBlock">
-      {product && (
-        <p>
-          Send the product name or a photo to confirm your order. Advance payment is required before
-          dispatch.
-        </p>
-      )}
+      {instructions && <p style={{ whiteSpace: 'pre-line' }}>{instructions}</p>}
       <div className="buttons">
         {wa && (
           <a

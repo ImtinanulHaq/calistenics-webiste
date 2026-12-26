@@ -117,7 +117,6 @@ class Content(s.ModelSerializer):
             raise s.ValidationError("Add a destination.")
         from .validation import validate_entry
 
-        validate_entry(kind, data, get, self.instance)
         if get("price") is not None and get("price") < 0:
             raise s.ValidationError("Price cannot be negative.")
         if kind == "events" and (not get("starts") or not get("capacity")):
@@ -139,6 +138,7 @@ class Content(s.ModelSerializer):
                 import html
 
                 data[k] = html.unescape(nh3.clean(data[k], tags=set()))
+        validate_entry(kind, data, get, self.instance)
         if not get("title"):
             raise s.ValidationError("Title required.")
         return data

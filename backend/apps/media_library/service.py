@@ -104,7 +104,9 @@ def upload(m, f):
     if not video and m.videos.exists():
         raise ValidationError("This file is used as a video.")
     check(f, ext)
-    path = Path("/pending") / (uuid.uuid4().hex + ext)
+    path = Path(getattr(settings, "PENDING_ROOT", "/pending")) / (
+        uuid.uuid4().hex + ext
+    )
     with path.open("wb") as out:
         for chunk in f.chunks():
             out.write(chunk)

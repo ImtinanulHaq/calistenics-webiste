@@ -11,3 +11,4 @@ nh3
 pyotp
 cryptography
 requests
+pypdf
