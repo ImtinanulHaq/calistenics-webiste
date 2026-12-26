@@ -102,9 +102,21 @@ def apply(mode,records):
     assert preview['ticket'],preview['rows'][0]
     return request('confirm',ticket=preview['ticket'],**args)
 rows=[dict(slug='qa-import-'+str(i),title='Test '+str(i),body='Original',published=True) for i in range(100)]
+# Exercise the serving worker's cache across commits from this separate process.
+import requests
+origin = 'http://127.0.0.1:10001'
+headers = {'Host':'localhost','X-Forwarded-Proto':'https'}
+def snapshot():
+    response = requests.get(origin+'/api/v1/content/', headers=headers, timeout=10)
+    assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+    return {item['slug']:item for item in response.json()['items'] if item['kind']=='faq'}
+assert rows[0]['slug'] not in snapshot()
 assert apply('create',rows)['created_count']==100
+assert snapshot()[rows[0]['slug']]['body']=='Original'
 change=apply('update',[dict(slug=rows[0]['slug'],body='Change')])
+assert snapshot()[rows[0]['slug']]['body']=='Change'
 request('rollback',id=change['id'])
+assert snapshot()[rows[0]['slug']]['body']=='Original'
 assert Entry.objects.get(kind='faq',slug=rows[0]['slug']).body=='Original'
 print("100 imported entries and safe update reversal passed")
 f=io.BytesIO()
@@ -118,6 +130,21 @@ doc.add_blank_page(120,120)
 out=io.BytesIO()
 doc.write(out)
 save_pdf(Entry.objects.get(kind="programs",slug="beginner"),base64.b64encode(out.getvalue()).decode())
+from apps.core.snapshot import revision
+from django.db import transaction
+entry = Entry.objects.get(kind='faq',slug=rows[0]['slug'])
+photo = Media.objects.get(alt='Smoke photo')
+entry.extras.add(photo)
+assert snapshot()[entry.slug]['extra_data'][0]['alt']=='Smoke photo'
+Media.objects.filter(pk=photo.pk).update(hidden=True)
+assert not snapshot()[entry.slug]['extra_data']
+token = revision()
+with transaction.atomic():
+    Entry.objects.filter(pk=entry.pk).update(published=False)
+    assert revision() is None
+    transaction.set_rollback(True)
+assert revision()==token and entry.slug in snapshot()
+print('Public cache invalidation and transaction rollback passed')
 PY
 docker rm -fv "$web" >/dev/null
 start
@@ -137,6 +164,11 @@ for path in ['/','/account','/skills/planche','/community','/api/v1/programs/beg
     r=requests.get('http://127.0.0.1:10001'+path,headers={'Host':'localhost','X-Forwarded-Proto':'https'},timeout=10)
     assert r.status_code==(403 if 'admin/' in path else 404 if path=='/gallery' else 200),(path,r.status_code)
     assert 'Strict-Transport-Security' in r.headers and 'Content-Security-Policy' in r.headers
+    if path=='/':
+        import re
+        src=re.search(r'src="(/assets/index-[^"]+\.js)"',r.text).group(1)
+        js=requests.get('http://127.0.0.1:10001'+src,headers={'Host':'localhost','X-Forwarded-Proto':'https','Accept-Encoding':'gzip'},timeout=10)
+        assert 'immutable' in js.headers['Cache-Control'] and js.headers['Content-Encoding']=='gzip'
     if 'pdf/' in path: assert r.content.startswith(b'%PDF')
     print(path,r.status_code)
 print("Recreated production container, database isolation and asset reads passed")
