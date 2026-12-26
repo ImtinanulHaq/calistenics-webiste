@@ -1,11 +1,20 @@
+import { ContentPlaceholder } from './ContentPlaceholder'
 import { Badges } from './Directory'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, MapPin, Play, X, Plus } from 'lucide-react'
 import type { Asset, Item } from '../types'
 import { useSite } from '../services/api'
-export function Photo({ asset, hero = false }: { asset?: Asset; hero?: boolean }) {
-  if (!asset?.file) return null
+export function Photo({
+  asset,
+  hero = false,
+  fallback,
+}: {
+  asset?: Asset
+  hero?: boolean
+  fallback?: string
+}) {
+  if (!asset?.file) return fallback ? <ContentPlaceholder kind={fallback} /> : null
   if (asset.file.split('?')[0].endsWith('.mp4'))
     return (
       <figure>
@@ -99,11 +108,9 @@ export function MapView({ item }: { item: Item }) {
   const query = encodeURIComponent(item.category || item.body || item.title)
   return (
     <article className="panel">
-      {item.image_data && (
-        <div className="thumb">
-          <Photo asset={item.image_data} />
-        </div>
-      )}
+      <div className="thumb">
+        <Photo asset={item.image_data || item.extra_data[0]} fallback={item.kind} />
+      </div>
       <h3>{item.title}</h3>
       <p>{item.body}</p>
       <p>{item.details}</p>
@@ -139,15 +146,13 @@ function Reel({ item }: { item: Item }) {
   const [open, set] = useState(false)
   const youtube = item.category === 'youtube'
   const clip = item.video_data?.file
-  const cover =
-    item.image_data?.file ||
-    (youtube ? 'https://i.ytimg.com/vi/' + item.shortcode + '/hqdefault.jpg' : undefined)
+  const cover = item.image_data || item.extra_data[0]
   const source = youtube ? 'YouTube' : clip ? 'Video' : 'Instagram'
   return (
     <article className="film">
       <div className="player">
         {open && clip ? (
-          <video controls autoPlay playsInline poster={cover} src={clip} />
+          <video controls autoPlay playsInline poster={cover?.file} src={clip} />
         ) : open && item.link ? (
           <iframe
             title={item.title}
@@ -166,15 +171,7 @@ function Reel({ item }: { item: Item }) {
             onClick={() => set(true)}
             aria-label={'Play ' + item.title}
           >
-            {item.image_data ? (
-              <Photo asset={item.image_data} />
-            ) : cover ? (
-              <img loading="lazy" alt="" src={cover} />
-            ) : clip ? (
-              <video preload="metadata" muted playsInline src={clip + '#t=0.1'} />
-            ) : (
-              <span>{source}</span>
-            )}
+            <Photo asset={cover} fallback="reels" />
             <Play size={44} />
           </button>
         )}
@@ -194,7 +191,6 @@ function Reel({ item }: { item: Item }) {
   )
 }
 export function Collection({ rows }: { rows: Item[] }) {
-  const { assets } = useSite()
   return (
     <>
       <div className={'collection ' + rows[0]?.kind}>
@@ -202,9 +198,7 @@ export function Collection({ rows }: { rows: Item[] }) {
           const content = (
             <>
               <div className="thumb">
-                <Photo
-                  asset={x.image_data || (x.kind === 'community' ? assets.avatar : undefined)}
-                />
+                <Photo asset={x.image_data || x.extra_data[0]} fallback={x.kind} />
                 {x.sample && <span>{x.kind === 'shop' ? 'Illustrative image' : 'Sample'}</span>}
               </div>
               <div className="tileText">
@@ -222,8 +216,8 @@ export function Collection({ rows }: { rows: Item[] }) {
                   <h3>{x.title}</h3>
                   {x.kind === 'athletes' && (
                     <>
-                      <p>{x.body}</p>
-                      <Badges item={x} />
+                      {x.body && <p>{x.body}</p>}
+                      {x.steps && <Badges item={x} />}
                     </>
                   )}
                   {x.kind === 'programs' && x.has_pdf && <small>PDF included ↓</small>}

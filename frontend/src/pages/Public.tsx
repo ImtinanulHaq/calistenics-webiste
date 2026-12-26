@@ -85,8 +85,8 @@ export default function Public() {
           <p>{item.body}</p>
           {kind === 'athletes' && (
             <>
-              <div className="eyebrow">{item.category}</div>
-              <Badges item={item} />
+              {item.category && <div className="eyebrow">{item.category}</div>}
+              {item.steps && <Badges item={item} />}
             </>
           )}
           {kind === 'programs' && item.has_pdf && (
@@ -125,7 +125,7 @@ export default function Public() {
           {['programs', 'skills'].includes(kind) && <p>{warning}</p>}
         </div>
         <div className={'feature ' + kind}>
-          <Photo asset={item.image_data} />
+          <Photo asset={item.image_data} fallback={item.extra_data.length ? undefined : kind} />
           {item.extra_data.map((a) => (
             <Photo key={a.id} asset={a} />
           ))}

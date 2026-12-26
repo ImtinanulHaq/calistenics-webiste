@@ -139,6 +139,11 @@
   border-left: 4px solid var(--gold);
   background: var(--bg);
 }
+.importProgress {
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+}
 .importProgress,
 .importFooter {
   display: flex;
@@ -146,9 +151,6 @@
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-  position: sticky;
-  bottom: 8px;
-  z-index: 3;
   padding: 1rem;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -174,4 +176,66 @@
   .importFooter {
     justify-content: center;
   }
+}
+.importIdentity {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 24px);
+  margin: 18px 0;
+}
+.importIdentity > div {
+  min-width: 0;
+}
+.importIdentity h3 {
+  margin: 0 0 6px;
+}
+.importIdentity p {
+  margin: 0;
+}
+.importPortrait {
+  flex: 0 0 min(32%, 145px);
+  text-align: center;
+}
+.importPortrait .contentPlaceholder,
+.importPortrait img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 0;
+}
+.importPortrait small,
+.importReview dt small {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.importPublication {
+  color: var(--link);
+  font-weight: 600;
+}
+.importMissing {
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 10px;
+  margin-bottom: 18px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.importMissing div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.importMissing span {
+  text-transform: capitalize;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+}
+.importReview .importCard:has([aria-pressed='true']) {
+  border-color: var(--success);
 }

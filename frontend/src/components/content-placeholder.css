@@ -1,0 +1,67 @@
+.contentPlaceholder {
+  --tint: color-mix(in srgb, var(--link) 12%, var(--surface));
+  display: grid;
+  place-items: center;
+  color: var(--link);
+  width: 100%;
+  aspect-ratio: 1.42;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at center, transparent 0 29%, var(--line) 29.2%, transparent 29.7%),
+    linear-gradient(130deg, var(--alt), var(--tint));
+}
+.contentPlaceholder::before {
+  content: '';
+  position: absolute;
+  height: 4%;
+  width: 17%;
+  bottom: 0;
+  left: 0;
+  transform: skew(-27deg);
+  background: var(--gold);
+  box-shadow:
+    0.4em 0 var(--tint),
+    0.7em 0 var(--link);
+}
+.contentPlaceholder > svg {
+  height: 28%;
+  width: auto;
+  aspect-ratio: 1;
+}
+.contentPlaceholder:is([data-kind='athletes'], [data-kind='community']) {
+  aspect-ratio: 1;
+  background:
+    radial-gradient(
+      circle,
+      var(--surface) 0 31%,
+      transparent 31.4% 36%,
+      var(--line) 36.2%,
+      transparent 36.6%
+    ),
+    linear-gradient(135deg, var(--alt), var(--tint));
+}
+.contentPlaceholder:is([data-kind='athletes'], [data-kind='community']) > svg {
+  height: 35%;
+  fill: var(--tint);
+}
+.thumb > .contentPlaceholder,
+.player .contentPlaceholder {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: inherit;
+}
+.adminRow .contentPlaceholder {
+  width: 78px;
+}
+.feature .contentPlaceholder {
+  margin-bottom: 16px;
+}
+
+/* The video player already overlays its own play control. */
+.player .contentPlaceholder > svg {
+  display: none;
+}

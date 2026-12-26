@@ -276,7 +276,11 @@ function Editor({
             {directory && (
               <label>
                 Calisthenics level
-                <select required name="category" defaultValue={row.category || ''}>
+                <select
+                  required={!row.id || !!row.category}
+                  name="category"
+                  defaultValue={row.category || ''}
+                >
                   <option value="">Select level</option>
                   {['Beginner', 'Intermediate', 'Advanced'].map((v) => (
                     <option key={v}>{v}</option>
@@ -289,7 +293,7 @@ function Editor({
                 <label>
                   Unlocked skills · one per line
                   <textarea
-                    required
+                    required={!row.id || !!row.steps}
                     name="steps"
                     value={skills}
                     onChange={(e) => unlock(e.target.value)}
@@ -694,7 +698,22 @@ export default function Admin() {
                   {row.file && <Photo asset={row as Asset} />}
                   <strong>{title(row)}</strong>
                   {section === 'settings' && <p>{row.body || row.slug}</p>}
-                  {row.image_data && <Photo asset={row.image_data} />}
+                  {(row.image_data ||
+                    [
+                      'athletes',
+                      'community',
+                      'shop',
+                      'events',
+                      'locations',
+                      'reels',
+                      'skills',
+                      'programs',
+                      'movements',
+                      'activities',
+                      'achievements',
+                    ].includes(section)) && (
+                    <Photo asset={row.image_data || row.extra_data?.[0]} fallback={section} />
+                  )}
                   {section === 'pages' && (
                     <p>
                       {row.published && !row.deleted ? (

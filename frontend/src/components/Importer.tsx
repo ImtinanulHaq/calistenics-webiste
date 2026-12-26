@@ -1,9 +1,10 @@
 import { useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileJson, Copy, Download, History, Check, CircleAlert } from 'lucide-react'
-import { api } from '../services/api'
+import { api, useSite } from '../services/api'
 import { MediaEditor } from './MediaEditor'
 import { Modal } from './Common'
+import { ContentPlaceholder } from './ContentPlaceholder'
 import type { Asset } from '../types'
 import './importer.css'
 
@@ -57,6 +58,43 @@ const show = (v: unknown): string =>
             ? 'Yes'
             : 'No'
           : String(v)
+function previewLabel(kind: string, key: string) {
+  if (key === 'title' && ['athletes', 'community'].includes(kind)) return 'Name'
+  if (key === 'category' && ['athletes', 'community'].includes(kind)) return 'Level'
+  if (key === 'body')
+    return (
+      new Map([
+        ['athletes', 'Introduction'],
+        ['community', 'Experience'],
+        ['faq', 'Answer'],
+        ['settings', 'Setting value'],
+        ['locations', 'Address'],
+        ['skills', 'Prerequisites'],
+      ]).get(kind) || 'Description'
+    )
+  if (key === 'steps')
+    return (
+      new Map([
+        ['athletes', 'Unlocked skills'],
+        ['skills', 'Progression'],
+        ['locations', 'Schedule'],
+        ['programs', 'Weekly plan'],
+      ]).get(kind) || 'Steps'
+    )
+  if (key === 'details' && kind === 'athletes') return 'About'
+  if (key === 'price') return 'Price (PKR)'
+  if (key === 'starts') return 'Start time'
+  if (key === 'extras') return 'Extra photos'
+  return fieldName(key)
+}
+function present(value: unknown) {
+  return (
+    value != null &&
+    !(typeof value === 'string' && !value.trim()) &&
+    !(Array.isArray(value) && !value.length)
+  )
+}
+
 function report(b: Batch) {
   return (
     <>
@@ -252,6 +290,7 @@ function EditRecord({
 
 export function Importer({ labels }: { labels: Record<string, string> }) {
   const client = useQueryClient()
+  const { items } = useSite()
   const templates = useQuery({
     queryKey: ['imports', 'templates'],
     queryFn: () => api<Record<string, Spec>>('imports/templates'),
@@ -276,7 +315,11 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
   const library = useQuery({
     queryKey: ['admin', 'media'],
     queryFn: () => api<FileAsset[]>('admin/media'),
-    enabled: !!review,
+    enabled:
+      edit !== undefined ||
+      !!review?.rows.some(({ before, after }) =>
+        [before, after].some((row) => row?.image || row?.video || present(row?.extras)),
+      ),
   })
   const panel = useRef<HTMLDivElement>(null)
   const spec: Spec | undefined = templates.data && Reflect.get(templates.data, kind)
@@ -349,7 +392,8 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
         const r = records.at(index)
         if (action === 'skip' || !r) continue
         for (const value of [r.image, ...(Array.isArray(r.extras) ? r.extras : [])])
-          if (typeof value === 'string' && value.startsWith('https://')) urls.add(value)
+          if (typeof value === 'string' && value.trim().startsWith('https://'))
+            urls.add(value.trim())
       }
       if (urls.size > 30)
         throw Error('Please split the file into batches of up to 30 remote images.')
@@ -430,7 +474,9 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
   const failures = review?.rows.filter((r) => r.error).length || 0
   const files = library.data || []
   function value(k: string, v: unknown) {
-    if (['image', 'video', 'extras'].includes(k) && v)
+    if (k === 'location')
+      return items.find((i) => i.kind === 'locations' && i.id === v)?.title || show(v)
+    if (['image', 'video', 'extras'].includes(k) && present(v))
       return (Array.isArray(v) ? v : [v]).map((id) => {
         const a = files.find((item) => item.id === id)
         const src =
@@ -658,6 +704,23 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
                       prior = r.before
                     const fields = r.after || (typeof raw === 'object' ? raw : {})
                     const mode = Reflect.get(modes, String(i)) || doc.operation
+                    const current: Row = { ...prior, ...fields }
+                    const available = Object.entries(current).filter(
+                      ([name, v]) =>
+                        (Object.hasOwn(spec.fields, name) || Object.hasOwn(fields, name)) &&
+                        (present(v) || Object.hasOwn(fields, name)),
+                    )
+                    const missing = Object.keys(spec.fields).filter(
+                      (name) => !present(Reflect.get(current, name)),
+                    )
+                    const hasPhoto = !!spec.fields.image
+                    const cover =
+                      current.image || (Array.isArray(current.extras) && current.extras[0])
+                    const imageUrl =
+                      typeof cover === 'string' && Object.hasOwn(review.photos, cover)
+                        ? Reflect.get(review.photos, cover)
+                        : files.find((a) => a.id === cover)?.small ||
+                          files.find((a) => a.id === cover)?.file
                     return (
                       <article
                         id={'import-record-' + i}
@@ -669,14 +732,37 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
                           <span>Record {i + 1}</span>
                           <b>{r.action}</b>
                         </div>
-                        <h3>{show(fields.title || prior?.title || fields.slug)}</h3>
-                        {Boolean(prior?.image) && !fields.image && value('image', prior?.image)}
-                        {prior && (
-                          <p>
-                            Currently {prior.published ? 'published' : 'in draft'}. Only the fields
-                            below will be updated.
-                          </p>
-                        )}
+                        <div className="importIdentity">
+                          {hasPhoto && r.action !== 'skip' && (
+                            <div className="importPortrait">
+                              {imageUrl ? (
+                                <img src={imageUrl} alt="Record preview" loading="lazy" />
+                              ) : (
+                                <ContentPlaceholder kind={kind} />
+                              )}
+                              <small>
+                                {imageUrl
+                                  ? 'Photo supplied'
+                                  : cover
+                                    ? 'Photo unavailable'
+                                    : 'Default placeholder'}
+                              </small>
+                            </div>
+                          )}
+                          <div>
+                            <h3>{show(current.title || current.slug)}</h3>
+                            {r.after && (
+                              <p className="importPublication">
+                                {current.published ? 'Public after confirmation' : 'Saved as draft'}
+                              </p>
+                            )}
+                            {prior && (
+                              <p>
+                                Only supplied fields change. Existing values are kept when omitted.
+                              </p>
+                            )}
+                          </div>
+                        </div>
                         {r.error && (
                           <p role="alert">
                             <CircleAlert size={16} /> Record {i + 1} · {r.error}
@@ -684,21 +770,40 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
                         )}
                         {r.warning && <p className="importWarn">{r.warning}</p>}
                         {r.action !== 'skip' && (
-                          <dl>
-                            {Object.entries(fields).map(([key, v]) => (
-                              <div key={key}>
-                                <dt>{fieldName(key)}</dt>
-                                <dd>
-                                  {prior && show(Reflect.get(prior, key)) !== show(v) && (
-                                    <div className="importBefore">
-                                      Previous · {value(key, Reflect.get(prior, key))}
-                                    </div>
-                                  )}
-                                  {value(key, v)}
-                                </dd>
+                          <>
+                            <dl>
+                              {available.map(([key, v]) => (
+                                <div key={key}>
+                                  <dt>
+                                    {previewLabel(kind, key)}
+                                    {prior && !Object.hasOwn(fields, key) && <small>Kept</small>}
+                                  </dt>
+                                  <dd>
+                                    {prior && show(Reflect.get(prior, key)) !== show(v) && (
+                                      <div className="importBefore">
+                                        Previous · {value(key, Reflect.get(prior, key))}
+                                      </div>
+                                    )}
+                                    {key === 'image' && imageUrl ? (
+                                      <span>{files.find((a) => a.id === v)?.alt || show(v)}</span>
+                                    ) : (
+                                      value(key, v)
+                                    )}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                            {missing.length > 0 && (
+                              <div className="importMissing">
+                                <strong>Not provided</strong>
+                                <div>
+                                  {missing.map((name) => (
+                                    <span key={name}>{previewLabel(kind, name)}</span>
+                                  ))}
+                                </div>
                               </div>
-                            ))}
-                          </dl>
+                            )}
+                          </>
                         )}
                         <div className="importActions">
                           <label>
