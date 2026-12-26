@@ -22,3 +22,11 @@ e2e:
 test-pages:
 	cd frontend && npm run build
 	backend/.venv/bin/python e2e/page_editor.py
+
+.PHONY: test-directories test-render
+test-directories:
+	cd frontend && npm run build
+	backend/.venv/bin/python e2e/page_editor.py --directories
+test-render:
+	docker build -t fitness-render .
+	e2e/render-smoke

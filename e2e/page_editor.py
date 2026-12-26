@@ -43,6 +43,8 @@ class Quiet(WSGIRequestHandler):
 with tempfile.TemporaryDirectory() as tmp:
     settings.DATABASES["default"]["NAME"] = tmp + "/test.sqlite3"
     settings.MEDIA_ROOT = tmp + "/media"
+    settings.PENDING_ROOT = tmp
+    settings.INLINE_JOBS = True
     settings.ALLOWED_HOSTS = ["127.0.0.1"]
     dist = project / "frontend/dist"
     assert (dist / "index.html").exists(), "Build the frontend first."
@@ -51,6 +53,10 @@ with tempfile.TemporaryDirectory() as tmp:
         path("theme.js", serve, {"path": "theme.js", "document_root": dist}),
         path("media/<path:path>", serve, {"document_root": settings.MEDIA_ROOT}),
     ]
+    from PIL import Image
+
+    Path(settings.MEDIA_ROOT).mkdir()
+    Image.new("RGB", (50, 50), "navy").save(Path(settings.MEDIA_ROOT) / "test.webp")
     call_command("migrate", verbosity=0)
 
     # The editor check covers text changes. Avoid processing the whole photo library.
@@ -71,7 +77,17 @@ with tempfile.TemporaryDirectory() as tmp:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             subprocess.run(
-                ["node", str(project / "e2e/page_editor.mjs")],
+                [
+                    "node",
+                    str(
+                        project
+                        / (
+                            "e2e/directories.mjs"
+                            if "--directories" in sys.argv
+                            else "e2e/page_editor.mjs"
+                        )
+                    ),
+                ],
                 check=True,
                 text=True,
                 input=json.dumps(

@@ -27,18 +27,18 @@ for (const engine of process.env.QUICK
           '/',
           '/skills',
           '/programs',
-          '/signup',
-          '/join',
+          '/account',
+          '/community',
           '/contact',
           '/faq',
-          '/community',
+          '/shop/parallettes',
           '/skills/handstand',
-          '/gallery',
+          '/reels',
           '/shop',
           '/about',
           '/calisthenics',
           '/events',
-          '/reels',
+          '/skills/planche',
           '/athletes',
           '/locations',
           '/privacy',
@@ -54,7 +54,7 @@ for (const engine of process.env.QUICK
         await page.locator('h1').first().innerText(),
       )
       for (const theme of ['Light', 'Dark']) {
-        await page.getByLabel('Theme', { exact: true }).selectOption(theme, { timeout: 4000 })
+        await page.getByRole('button', { name: theme + ' theme' }).click({ timeout: 4000 })
         for (const width of process.env.QUICK
           ? [1440, 390]
           : [320, 360, 390, 430, 768, 1024, 1280, 1440, 1920, 844, 640]) {
@@ -71,7 +71,7 @@ for (const engine of process.env.QUICK
           }
           if (
             engine === chromium &&
-            ['/', '/skills', '/programs', '/signup', '/join'].includes(path) &&
+            ['/', '/skills', '/programs', '/account', '/community'].includes(path) &&
             [390, 768, 1440].includes(width)
           ) {
             await page.evaluate(() => document.fonts.ready)

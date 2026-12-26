@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Isolated TLS PostgreSQL and an S3 protocol test double. No cloud credentials.
+set -euo pipefail
+umask 077
+tmp=$(mktemp -d)
+net="fitness-test-$$"
+pg="$net-db"
+web="$net-web"
+store="$net-s3"
+image=fitness-render
+postgres=$(sed -n 's/^    image: \(postgres:.*\)$/\1/p' docker-compose.yml)
+cleanup() {
+  docker rm -fv "$web" "$pg" "$store" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+  python3 -c 'import sys,shutil;shutil.rmtree(sys.argv[1])' "$tmp"
+}
+docker network create --internal "$net" >/dev/null
+trap cleanup EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/key" -out "$tmp/crt" -days 1 -subj /CN=db -addext 'subjectAltName=DNS:db,DNS:mock.storage.supabase.co' 2>/dev/null
+chmod 644 "$tmp/crt"
+pw=$(openssl rand -hex 32)
+cat >"$tmp/env" <<END
+DATABASE_URL=postgresql://postgres:$pw@db:5432/postgres
+DJANGO_SECRET_KEY=$(openssl rand -hex 40)
+OTP_PEPPER=$(openssl rand -hex 40)
+SUPABASE_PROJECT_REF=mock
+S3_REGION=ap-southeast-1
+S3_ACCESS_KEY_ID=mock
+S3_SECRET_ACCESS_KEY=mock
+PGSSLROOTCERT=/cert.crt
+AWS_CA_BUNDLE=/cert.crt
+BREVO_API_KEY=mock
+FROM_EMAIL=test@example.test
+RENDER_EXTERNAL_HOSTNAME=localhost
+PORT=10001
+END
+cat >"$tmp/storage.py" <<'PY'
+import ssl,http.server
+from urllib.parse import urlsplit
+objects={}
+class Storage(http.server.BaseHTTPRequestHandler):
+    protocol_version="HTTP/1.1"
+    def do_PUT(self):
+        assert self.headers['Authorization']
+        objects[self.path]=self.rfile.read(int(self.headers['Content-Length']))
+        self.send_response(200)
+        self.send_header("Content-Length","0")
+        self.send_header("ETag",'"test"')
+        self.end_headers()
+    def do_GET(self):
+        assert "X-Amz-Signature=" in self.path
+        content=objects[urlsplit(self.path).path]
+        self.send_response(200)
+        self.send_header("Content-Length",str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+    def log_message(self,*args):
+        pass
+ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain('/test/crt','/test/key')
+server=http.server.ThreadingHTTPServer(('',443),Storage)
+server.socket=ctx.wrap_socket(server.socket,server_side=True)
+server.serve_forever()
+PY
+docker run -d --network "$net" --network-alias db --name "$pg" -e POSTGRES_PASSWORD="$pw" -v "$tmp:/test:ro" "$postgres" sh -ec 'cp /test/crt /tmp/server.crt && chmod 644 /tmp/server.crt && cp /test/key /tmp/server.key && chown postgres /tmp/server.key && chmod 600 /tmp/server.key && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key' >/dev/null
+docker run -d --network "$net" --network-alias mock.storage.supabase.co --name "$store" -u root -v "$tmp:/test:ro" "$image" python /test/storage.py >/dev/null
+for i in {1..40}; do docker inspect -f "{{.State.Running}}" "$pg" | grep -q true || { docker logs "$pg"; exit 1; }; docker exec "$pg" pg_isready -h localhost -U postgres >/dev/null && break; sleep 1; done
+docker exec "$pg" psql -U postgres -c 'create role anon; create role authenticated;'
+start() {
+ docker run -d --name "$web" --memory 512m --network "$net" --env-file "$tmp/env" -v "$tmp/crt:/cert.crt:ro" "$image" >/dev/null
+ for i in {1..90}; do
+   if docker exec "$web" python -c 'import urllib.request;urllib.request.urlopen("http://127.0.0.1:10001/readyz",timeout=2)' 2>/dev/null; then return; fi
+   sleep 2
+ done
+ docker logs "$web" | tail
+ exit 1
+}
+start
+docker exec "$web" python manage.py check --deploy
+docker exec -i "$web" python manage.py shell <<'PY'
+import io,subprocess,base64
+from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from apps.media_library.service import upload
+from apps.core.models import Entry,Media
+from apps.core.documents import save_pdf
+from PIL import Image
+assert not settings.DEBUG
+f=io.BytesIO()
+Image.new("RGB",(80,80)).save(f,"PNG")
+upload(Media(alt="Smoke photo"),SimpleUploadedFile("photo.png",f.getvalue()))
+clip=subprocess.check_output(["ffmpeg","-v","error","-f","lavfi","-i","color=blue:s=160x120:d=1","-c:v","libx264","-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1"])
+upload(Media(alt="Smoke video",description="Test"),SimpleUploadedFile("sample.mp4",clip))
+from pypdf import PdfWriter
+doc=PdfWriter()
+doc.add_blank_page(120,120)
+out=io.BytesIO()
+doc.write(out)
+save_pdf(Entry.objects.get(kind="programs",slug="beginner"),base64.b64encode(out.getvalue()).decode())
+PY
+docker rm -fv "$web" >/dev/null
+start
+docker exec -i "$web" python manage.py shell <<'PY'
+import requests
+from apps.core.models import Media
+from django.db import connection
+with connection.cursor() as c:
+    c.execute("select has_schema_privilege('anon','fitness','usage'), has_schema_privilege('authenticated','fitness','usage')")
+    assert c.fetchone()==(False,False)
+for name,signature in [('Smoke photo',b'WEBP'),('Smoke video',b'ftyp')]:
+    asset=Media.objects.get(alt=name)
+    r=requests.get(asset.file.url,verify='/cert.crt',timeout=6)
+    assert r.status_code==200 and signature in r.content[:16]
+for path in ['/','/account','/skills/planche','/community','/api/v1/programs/beginner/pdf/','/api/v1/admin/overview/','/api/v1/content/','/gallery']:
+    r=requests.get('http://127.0.0.1:10001'+path,headers={'Host':'localhost','X-Forwarded-Proto':'https'},timeout=10)
+    assert r.status_code==(403 if 'admin/' in path else 404 if path=='/gallery' else 200),(path,r.status_code)
+    assert 'Strict-Transport-Security' in r.headers and 'Content-Security-Policy' in r.headers
+    if 'pdf/' in path: assert r.content.startswith(b'%PDF')
+    print(path,r.status_code)
+print("Recreated production container, database isolation and asset reads passed")
+PY
