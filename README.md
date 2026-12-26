@@ -25,7 +25,7 @@ Run setup only on a new installation **before initialising volumes**. With an ex
 docker compose exec backend python manage.py create_owner
 ```
 
-Enter your own email and a unique passphrase of 15–128 characters twice. Both entries stay hidden. Invalid or mismatched passwords prompt you again. If the email is already registered, the command exits without changing that account. The password check needs outbound HTTPS to api.pwnedpasswords.com. Visit [sign in](http://localhost:8080/login), read your code in Mailpit and open the staff dashboard from Account. Enrol an authenticator under Security and store recovery codes offline. No owner is seeded. Membership applications are independent of account creation.
+Enter your own email and a unique passphrase of 15–128 characters twice. Both entries stay hidden. Invalid or mismatched passwords prompt you again. If the email is already registered, the command exits without changing that account. The password check needs outbound HTTPS to api.pwnedpasswords.com. Visit [sign in](http://localhost:8080/account), read your code in Mailpit and open the staff dashboard from Account. Enrol an authenticator under Security and store recovery codes offline. No owner is seeded. Public registration is closed. Publish profiles manually through Community members and Athletes. Under Brand settings, replace the email and social placeholders and verify your WhatsApp number. Review inventory before enabling orders.
 
 ## Operation
 

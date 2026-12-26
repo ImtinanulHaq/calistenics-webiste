@@ -10,7 +10,7 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Backend aur proxy healthy ho jaayen to [website](http://localhost:8080), [login](http://localhost:8080/login), [OTP inbox](http://127.0.0.1:8025) aur [admin](http://localhost:8080/admin) kholein. Local email Mailpit mein aati hai. Naye computer par Docker Engine aur Compose install karein. Pehli dafa repository ke folder mein agar `.env` nahi hai to **pehle** `scripts/setup` chalayein. Phir upar wala Compose command chalayein. Bilkul naye database mein Owner banane ke liye `docker compose exec backend python manage.py create_owner` chalayein. Purana Owner ho to seedha login karein.
+Backend aur proxy healthy ho jaayen to [website](http://localhost:8080), [login](http://localhost:8080/account), [OTP inbox](http://127.0.0.1:8025) aur [admin](http://localhost:8080/admin) kholein. Local email Mailpit mein aati hai. Naye computer par Docker Engine aur Compose install karein. Pehli dafa repository ke folder mein agar `.env` nahi hai to **pehle** `scripts/setup` chalayein. Phir upar wala Compose command chalayein. Bilkul naye database mein Owner banane ke liye `docker compose exec backend python manage.py create_owner` chalayein. Purana Owner ho to seedha login karein.
 
 | Kaam | Command |
 |---|---|
@@ -77,7 +77,7 @@ Pehle check karein ke `.env.render` online project ki hai. Project terminal mein
 
 ## 9. OTP test
 
-`scripts/render-admin send_test_email` chalayein aur apna inbox dein. Accepted ke baad email khud check karein. Brevo → Transactional → Logs bhi dekhein. Online `/login` par Owner email, password aur OTP dein. Doosri email se signup, logout aur password reset test karein. Code 10 minute mein expire hota hai. Paanch attempts milte hain. Resend ke liye 60 seconds rukhein. Spam, sender aur quota dekhein. Account → Security mein authenticator lagayein aur recovery codes save karein. Rate limits alag test account par check karein.
+`scripts/render-admin send_test_email` chalayein aur apna inbox dein. Accepted ke baad email khud check karein. Brevo → Transactional → Logs bhi dekhein. Online `/account` par Owner email, password aur OTP dein. Existing test account se logout aur password reset test karein. Code 10 minute mein expire hota hai. Paanch attempts milte hain. Resend ke liye 60 seconds rukhein. Spam, sender aur quota dekhein. Account → Security mein authenticator lagayein aur recovery codes save karein. Rate limits alag test account par check karein.
 
 ## 10. Admin setup
 
@@ -113,3 +113,9 @@ Edits rok dein. Render → Events → previous successful deploy → Rollback ag
 - Photo na aaye to refresh, bucket, region, keys, size aur quota dekhein.
 - OTP na aaye to Brevo logs aur quota dekhein. Email response ke baad usi worker se jaati hai. Restart ke waqt delivery ruk sakti hai.
 - Key leak ho to foran revoke karke nayi value har jagah update karein. Django key authenticator secrets ke liye bhi use hoti hai.
+
+## Website ka content update karein
+
+`/account` se login ke baad `/admin` kholein. Brand settings mein whatsapp ki **Setting value** international format mein dein, jaise `+923098939584`. Contact email, Instagram aur Facebook ki example values bhi isi jagah replace karein. Locations mein draft ka sahi address, tasveer aur Maps link daal kar publish karein. Shop mein price aur stock confirm kar ke **Show price** aur **Available for orders** select karein. Public signup band hai. Community members aur Athletes mein alag records banayein.
+
+Instagram se automatic data ke liye optional `META_OEMBED_TOKEN` aur professional account ke liye `INSTAGRAM_ACCESS_TOKEN` local `.env` ya Render → Environment mein rakhein. Token ke baghair title aur cover khud add kar sakte hain. [Admin guide](ADMIN_GUIDE.md) mein tamam steps hain. Deployment ke baad PDF, video aur photo upload karke dobara deploy karein aur teenon URLs verify karein.

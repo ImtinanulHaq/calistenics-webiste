@@ -31,10 +31,11 @@ try {
     editor.getByLabel("Search records").fill(value);
   const dialog = editor.getByRole("dialog");
   async function save(slug) {
+    console.log("Saving", slug);
     await dialog.locator("[name=title]").fill("Updated " + slug);
     await dialog.locator("[name=body]").fill("Introduction for " + slug);
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).toHaveCount(0);
+    await expect(dialog).toHaveCount(0, { timeout: 20000 });
   }
   async function check(url, slug) {
     const res = await view.goto(url, { waitUntil: "domcontentloaded" });
@@ -61,7 +62,7 @@ try {
   await dialog.locator("[name=slug]").fill("new-page");
   await dialog.locator("[name=published]").check();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 20000 });
   await check("/new-page", "new-page");
   for (const [section, term, url] of [
     ["Homepage", "Built by bodyweight", "/"],

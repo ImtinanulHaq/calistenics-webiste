@@ -1,8 +1,8 @@
-# Verification report — 2026-12-25
+# Verification report
 
 ## Reproduce
 
-Use Python 3.13, Node 26 LTS and Docker. In a checkout with a local .env run the following. For E2E use a development installation with Mailpit. The tests create temporary unique local records and clean up on normal exit. Never point them at production. Wait an hour after repeated runs if the signup IP limit is reached.
+Use Python 3.13, Node 26 LTS and Docker. In a checkout with a local .env run the following. For E2E use a development installation with Mailpit. The tests create temporary unique local records and clean up on normal exit. Never point them at production. Wait an hour after repeated runs if the authentication rate limit is reached.
 
 ```sh
 python3.13 -m venv backend/.venv
@@ -13,6 +13,8 @@ npx playwright install --with-deps chromium firefox webkit
 cd ..
 make verify
 make test-pages
+make test-directories
+make test-render
 make e2e
 make security
 scripts/persistence
@@ -24,7 +26,18 @@ npx lighthouse http://localhost:8080 --chrome-flags='--headless' --output=json -
 
 Run large scans and browser checks separately on memory-constrained machines. Only execute the persistence test if a temporary outage is acceptable. CI is defined for pushes and Monday at 03:20 UTC. Hosted CI has not run here.
 
-## Observed results
+## Community release checks — 2026-12-26
+
+- `make verify` passed locally. 36 Django tests with 81.03% statement coverage, 9 frontend tests, migration drift check, Vite, Compose health and HTTP checks passed. ESLint reported 11 object injection warnings and no errors. HSTS subdomains and preload are intentionally off.
+- `node e2e/flows.mjs` passed staff login through Mailpit, event publishing, media upload, existing member booking and cancellation, password reset, mobile navigation and themes.
+- `make test-directories` needs ffmpeg and Chromium. It uses an isolated database and synthetic media. Verified public rendering of manually added profiles, a cropped product album, WhatsApp order link, program PDF download, event cover, location, uploaded video and linked videos. Checked horizontal overflow at 320, 390, 768 and 1440 pixels. No order was sent.
+- `make test-render` passed using a fresh production image, TLS PostgreSQL and an HTTPS S3 test double. Recreated the app container and verified persistent image, video and PDF reads, protected API denial and retired Gallery route. Live Render, Supabase, email delivery and Instagram account permissions require operator credentials.
+- Bandit, npm audit and both Python dependency audits passed with the documented Pillow exception. See the GitHub Actions run for separate hosted security scans.
+
+## Historical results — 2026-12-25
+
+The following notes describe earlier builds. Public signup and applications have since been removed.
+
 
 | Check | Observation |
 |---|---|

@@ -54,7 +54,7 @@ From the project terminal run `scripts/render-admin create_owner`. This builds t
 
 ## 9. Mail and OTP
 
-Run `scripts/render-admin send_test_email` and enter your own inbox. Accepted means Brevo accepted the request. Verify actual delivery and check Brevo → Transactional → Logs. Open the live `/login`, enter your Owner credentials and email code. Test signup with another address, logout and password reset. Codes last 10 minutes with five guesses. Wait 60 seconds before resending. Check spam, sender status and remaining quota. Enrol an authenticator under Account → Security and save recovery codes. Test throttling on a separate test account.
+Run `scripts/render-admin send_test_email` and enter your own inbox. Accepted means Brevo accepted the request. Verify actual delivery and check Brevo → Transactional → Logs. Open the live `/account`, enter your Owner credentials and email code. Test logout, password reset and session expiry with an existing test account. Codes last 10 minutes with five guesses. Wait 60 seconds before resending. Check spam, sender status and remaining quota. Enrol an authenticator under Account → Security and save recovery codes. Test throttling on a separate test account.
 
 ## 10. Admin
 
@@ -90,3 +90,11 @@ Check [Render](https://render.com/docs/free) usage, deploys and logs. Free sleep
 - Broken photo — refresh signed links, verify bucket, S3 region and credentials. Resize large files. Check storage quota.
 - Lost OTP — check delivery logs and daily allowance. After-response delivery has no durable queue. A restart can interrupt a send.
 - Leaked credential — revoke it immediately, issue a replacement and update each location. Protect the Django key especially because it encrypts authenticator secrets.
+
+## Publishing and media integration
+
+Set the public contact destinations under **Admin → Brand settings** after the first login. Confirm the draft address and map under Locations. Enable product availability only after checking stock. Use the [staff guide](ADMIN_GUIDE.md) for details.
+
+Optional server variables belong in local `.env` or **Render → service → Environment**. Keep them out of the React build and Git. Set `META_OEMBED_TOKEN` for permitted [Instagram oEmbed](https://developers.facebook.com/docs/graph-api/reference/instagram-oembed/) data. A cover or caption is not guaranteed. Set `INSTAGRAM_ACCESS_TOKEN` for a professional account authorized to read its own media via Instagram Login. The importer checks up to 100 recent media records for the exact Reel. It can save a matching cover in the library. Use manual title, description and cover if access expires or the post is elsewhere. YouTube uses public [oEmbed](https://oembed.com/) data. Uploaded clips need the same persistent bucket as photos. PDFs are in PostgreSQL.
+
+Before release, run `make test-render` locally. Then sign in on the actual service, upload a disposable program PDF, photo and video, record the public URLs and redeploy. Open the files again in a private browser, check download bytes and playback, verify email and provider access, and remove test data. The local TLS and storage fixtures cannot verify cloud permissions.
