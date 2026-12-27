@@ -1,6 +1,46 @@
 # Engineering review · 27 December 2026
 
-**Release decision: hold.** Two overlapping media uploads blocked public requests for roughly 41 seconds in the local free-tier simulation. A valid 20-second clip failed to encode within the available time. Hosting and billing dashboards were unavailable. No cloud load was sent and no deployment or plan change was made.
+## Release follow-up · 27 December 2026
+
+**The two original blockers passed focused local retests.** Configure and verify the actual hosting environment before release. No deployment, provider traffic, billing change or paid dependency was involved. The earlier review below is retained for comparison.
+
+### Media changes and evidence
+
+The previous transaction wrote the revision row before encoding and let another upload occupy the second thread waiting on it. The single-process Render middleware now admits one multipart admin media write at a time, before parsing the body. A concurrent upload receives HTTP 409 with a retry message. This is process-local and assumes the existing single worker. Do not increase the worker count without revisiting admission control.
+
+Prepare video with [the local FFmpeg command](DEPLOYMENT.md#preparing-videos-for-render). Render validates MP4 container and stream metadata with ffprobe, decodes the selected content with strict FFmpeg error handling and remuxes compatible streams without re-encoding video. It drops loop audio and creates the WebP poster. Local Compose retains Celery encoding. No new worker, persistent disk or queue is assumed.
+
+Storage writes and validation run outside the database write transaction. Before committing, the application locks and verifies the current replacement row, rechecks reference restrictions, and writes the asset and audit record together. Replacement files are retired after commit. Failed staging or a rolled-back transaction triggers cleanup of new keys. An unacknowledged PUT and an aborted database write were simulated. Both preserved the old files. A hard process kill or a storage outage during deletion can still require manual object reconciliation.
+
+Run `INLINE_LOAD=1 ARCHIVE_TEST=1 make test-render` with age installed. The isolated TLS database and S3 double used one Gunicorn worker with two threads, 0.1 CPU and 512 MiB. Each batch scheduled one health and four home reads during the upload. The new 720p clips were prepared at 24 fps using the local encoding profile. Their sizes differ from the original source clips, so timings compare workflows.
+
+|Case|Before|After|New health ms|New home range ms|
+|---|---|---|---:|---:|
+|One 2 s clip|200 in 29.40 s|200 in 5.88 s|122|113–306|
+|Two 2 s clips|Health delayed 41.48 s|200 in 5.79 s, competing request 409 in 0.19 s|334|140–537|
+|One 20 s clip|503 in 56.89 s|200 in 23.48 s|21|26–313|
+
+Peak container memory was 254,099,456 bytes (242 MiB), with zero OOM events and zero sampled DB lock waits. All three batches of 30 concurrent-client home, poster and video reads succeeded. Mixed-read p95 ranged from 2.80 to 4.11 s. Media still shares CPU, bandwidth and threads. The tests establish no universal response-time guarantee. Long reels or high-complexity inputs may hit the 42 s decode budget and require lower resolution or shorter clips.
+
+Malformed, truncated and 25,000,001-byte submissions returned HTTP 400 without adding rows. Tests also rejected MPEG-4 Part 2 video, checked silent H.264 output, poster decoding, replacement, HTTP byte ranges, visibility, restart persistence and encrypted archive restoration. Local admin browser tests covered photo cropping, preview, playback, reduced motion, ordering and removal.
+
+### Container and dependency findings
+
+The existing Trivy policy scans fixable high and critical findings. On the rebuilt proxy, Alpine went from 13 high findings to zero and Caddy from eight to zero. The local API and Render images also returned zero under this filter. No scanner or severity gate changed. This does not cover every severity or prove absence of vulnerabilities.
+
+- Three BusyBox advisories (CVE-2026-124747, CVE-2026-140044, CVE-2026-38754) repeated across busybox, busybox-binsh and ssl_client. Two OpenSSL advisories (CVE-2026-107494, CVE-2026-124709) repeated across libssl3 and libcrypto3. The 13 rows represent five distinct advisories. Installed Alpine 3.24 packages now use BusyBox 1.37.0-r35 and OpenSSL 3.5.10-r0. The proxy uses Go TLS and has no application route that shells out to wget. No finding was dismissed on that basis.
+- Caddy's eight rows represent seven advisories. CVE-2026-97044 applied to both x/net and Go. The others were CVE-2026-116591, CVE-2026-78661, CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053. Compression output alone does not establish use of a vulnerable decoder. No false positive was assumed. The official image still contained older dependencies. Rebuilt [Caddy v2.11.9](https://github.com/caddyserver/caddy/releases/tag/v2.11.9) from its standard entry point with [Go 1.27.5](https://go.dev/doc/devel/release#go1.27.5), x/net 0.64.0 and klauspost/compress 1.20.2. Module verification, version identification, all 136 standard modules, non-root startup and local HTTP checks passed. Return to the official binary once an equivalent patched image passes the same checks.
+- The unfiltered Python audit still reports Pillow 13.0.0. The [advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) lists no patched release at review time. Keep the existing single-CVE exception only in the configured production lock audit. No use of the affected ImageMath operations was identified. Keep the upload format restrictions, review the advisory weekly and run the unfiltered audit on every dependency update. Remove the exception as soon as a fixed release is verified.
+
+### Focused regression
+
+`make test` passed 57 backend tests (86.17% coverage), 11 frontend tests, migration consistency, lint, TypeScript and production bundling. ESLint reported ten warnings. The deployment check retained its existing HSTS subdomain and preload warnings. Verify domain control before opting into either. Authentication, permissions, media management, backup and local proxy checks were exercised separately. No schema migration was added. Actual Render, Supabase, Brevo and account quota checks remain outstanding.
+
+---
+
+## Original review before fixes
+
+**Original decision was to hold.** Two overlapping media uploads blocked public requests for roughly 41 seconds in the local free-tier simulation. A valid 20-second clip failed to encode within the available time. Hosting and billing dashboards were unavailable. No cloud load was sent and no deployment or plan change was made.
 
 ## Scope and findings
 
