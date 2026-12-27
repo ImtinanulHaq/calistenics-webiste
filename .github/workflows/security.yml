@@ -27,6 +27,18 @@ jobs:
           cd frontend
           npm ci --legacy-peer-deps
           npx playwright install --with-deps chromium firefox webkit
+      - name: Use the pinned media tools for upload tests
+        run: |
+          tools="$RUNNER_TEMP/media-tools"
+          mkdir -p "$tools"
+          docker build --target video -t fitness-ci-media .
+          container=$(docker create fitness-ci-media /ffmpeg)
+          trap 'docker rm "$container" >/dev/null' EXIT
+          docker cp "$container:/ffmpeg" "$tools/ffmpeg"
+          docker cp "$container:/ffprobe" "$tools/ffprobe"
+          "$tools/ffmpeg" -version
+          "$tools/ffprobe" -version
+          echo "$tools" >> "$GITHUB_PATH"
       - run: make verify
       - run: make e2e
       - run: make security
