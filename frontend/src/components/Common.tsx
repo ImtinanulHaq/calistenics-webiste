@@ -60,6 +60,21 @@ export function Modal({
   drawer?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const closing = useRef(false)
+  function dismiss() {
+    const dialog = ref.current
+    if (!dialog || closing.current) return
+    if (!dialog.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return close()
+    closing.current = true
+    const animation = dialog.animate(
+      [{ opacity: 1 }, { opacity: 0, transform: drawer ? 'translateX(20px)' : 'translateY(6px)' }],
+      { duration: 125, easing: 'ease-in' },
+    )
+    animation.onfinish = () => {
+      closing.current = false
+      if (dialog.open) close()
+    }
+  }
   useEffect(() => {
     const el = ref.current!
     el.showModal()
@@ -70,13 +85,16 @@ export function Modal({
       ref={ref}
       className={drawer ? 'drawer' : ''}
       aria-label={label}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault()
+        dismiss()
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        if (e.target === ref.current) dismiss()
       }}
     >
       <div>
-        <button type="button" className="icon close" aria-label="Close" onClick={close}>
+        <button type="button" className="icon close" aria-label="Close" onClick={dismiss}>
           <X />
         </button>
         {children}

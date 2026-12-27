@@ -6,6 +6,7 @@ import { Nav, Footer } from '../layouts/Nav'
 import Home from '../pages/Home'
 import { Context, loadSite } from '../services/api'
 import Public from '../pages/Public'
+import { observeSections } from './motion'
 const Member = lazy(() => import('../pages/Member'))
 const Admin = lazy(() => import('../pages/Admin'))
 export function ErrorPage({ message, code }: { message: string; code?: string }) {
@@ -34,6 +35,9 @@ function Loading() {
 export default function App() {
   const { pathname } = useLocation()
   const { data, isLoading } = useQuery({ queryKey: ['site'], queryFn: loadSite })
+  useEffect(() => {
+    if (data && pathname !== '/admin') return observeSections()
+  }, [pathname, data])
   useEffect(() => {
     if (data) {
       const [kind, slug] = pathname.slice(1).split('/')

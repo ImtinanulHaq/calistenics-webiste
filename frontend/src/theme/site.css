@@ -21,6 +21,7 @@
   --border: #6e757c;
   --line: color-mix(in srgb, var(--text) 17%, transparent);
   --mono: 'IBM Plex Mono', monospace;
+  --ease-out: cubic-bezier(0.18, 0.75, 0.22, 1);
   --display: 'Big Shoulders Display Variable', Impact, sans-serif;
   font:
     16px/1.55 'IBM Plex Sans',
@@ -55,9 +56,10 @@ summary,
 select {
   cursor: pointer;
   transition:
-    background 180ms,
-    color 180ms,
-    border-color 180ms;
+    background-color 120ms,
+    color 120ms,
+    border-color 120ms,
+    transform 155ms var(--ease-out);
 }
 button,
 summary {
@@ -343,7 +345,7 @@ footer a {
   color: #fff;
 }
 .hero .eyebrow svg,
-.hero h1 span {
+.hero h1 .headlineLine > span {
   color: var(--gold);
 }
 .hero h1 {
@@ -424,7 +426,8 @@ summary {
 .track div {
   background: var(--gold);
   height: 100%;
-  transition: width 200ms;
+  transform-origin: left;
+  transition: transform 320ms var(--ease-out);
 }
 .strip,
 .page,
@@ -508,12 +511,6 @@ footer {
   padding: 4px 8px;
   border-radius: 4px;
   font-size: 13px;
-}
-.thumb img {
-  transition: transform 0.25s;
-}
-.tile:hover img {
-  transform: scale(1.035);
 }
 .tileText {
   margin-top: 16px;
@@ -857,7 +854,9 @@ iframe {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     transition: none !important;
     animation: none !important;
   }
@@ -1402,4 +1401,175 @@ iframe {
 }
 .slideOrder button {
   min-height: 44px;
+}
+
+.headlineLine {
+  display: block;
+}
+.heroImage {
+  overflow: hidden;
+}
+.more > div[hidden] {
+  display: none;
+}
+
+@keyframes drive {
+  from {
+    transform: translateY(var(--rise, 12px));
+    opacity: 0.78;
+  }
+}
+@keyframes mark {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes settle {
+  from {
+    transform: scale(1.025);
+  }
+}
+@keyframes slideIn {
+  from {
+    transform: translateX(26px);
+    opacity: 0.55;
+  }
+}
+@keyframes veil {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero .eyebrow::before,
+  .desktop > .active::after {
+    transform-origin: left;
+    animation: mark 285ms var(--ease-out);
+  }
+  .headlineLine + .headlineLine {
+    --rise: 0.065em;
+    animation: drive 245ms var(--ease-out);
+  }
+  @media (min-width: 761px) {
+    .hero:has(.slides button:focus) .heroImage img {
+      animation: settle 360ms var(--ease-out);
+    }
+  }
+  .heroImage video,
+  .storyVisual video {
+    transition: opacity 240ms ease-out;
+  }
+  .sectionHead.entered h2,
+  .split.entered h2,
+  .film.entered .filmCopy,
+  .tile.entered .tileText {
+    animation: drive 205ms var(--ease-out) backwards;
+  }
+  .tile.entered:nth-child(4n + 2) .tileText {
+    animation-delay: 25ms;
+  }
+  .tile.entered:nth-child(4n + 3) .tileText {
+    animation-delay: 50ms;
+  }
+  .tile.entered:nth-child(4n) .tileText {
+    animation-delay: 75ms;
+  }
+  .entered .eyebrow::before {
+    animation: mark 205ms var(--ease-out);
+    transform-origin: left;
+  }
+  .btn svg,
+  .action svg,
+  .tileText svg,
+  .slides svg,
+  summary svg,
+  .more button svg {
+    transition: transform 230ms var(--ease-out);
+  }
+  .more button[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+  .more > div {
+    transition:
+      opacity 155ms,
+      transform 205ms var(--ease-out),
+      display 205ms allow-discrete;
+  }
+  .more > div[hidden] {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  @starting-style {
+    .more > div:not([hidden]) {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+  dialog[open],
+  details[open] > p {
+    --rise: 8px;
+    animation: drive 210ms var(--ease-out);
+  }
+  dialog.drawer[open] {
+    animation: slideIn 225ms var(--ease-out);
+  }
+  dialog::backdrop,
+  .routeLoading::before,
+  .routeLoading::after {
+    animation: veil 180ms ease-out;
+  }
+  :is(.btn, .slides button, .themeSwitch button, .icon, .loopToggle):active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .filters :is(input, select),
+  .dashboard nav button {
+    transition:
+      background-color 160ms,
+      border-color 160ms,
+      color 160ms;
+  }
+  @media (max-width: 760px) {
+    .entered,
+    .headlineLine {
+      --rise: 6px;
+      animation-duration: 185ms;
+    }
+    .tile.entered:nth-child(n) .tileText {
+      animation-delay: 0ms;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .desktop > a:not(.active)::before {
+      content: '';
+      position: absolute;
+      inset: auto 0 1px;
+      height: 3px;
+      background: var(--gold);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 230ms var(--ease-out);
+    }
+    .desktop > a:is(:hover, :focus-visible)::before {
+      transform: scaleX(1);
+    }
+    .thumb img {
+      transition: transform 430ms var(--ease-out);
+    }
+    a.tile:is(:hover, :focus-visible) .thumb img {
+      transform: scale(1.04);
+    }
+    :is(.action, a.tile, .btn):is(:hover, :focus-visible) svg {
+      transform: translate(2px, -2px);
+    }
+    .btn:is(:hover, :focus-visible):not(:disabled) {
+      transform: translateY(-2px);
+    }
+    .slides button:first-of-type:hover svg {
+      transform: translateX(-3px);
+    }
+    .slides button:last-of-type:hover svg {
+      transform: translateX(3px);
+    }
+  }
 }

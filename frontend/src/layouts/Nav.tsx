@@ -88,7 +88,9 @@ export function Nav() {
             <button aria-expanded={more} onClick={() => toggle(!more)}>
               More <ChevronDown size={15} />
             </button>
-            {more && <div>{links.slice(7)}</div>}
+            <div hidden={!more} inert={!more}>
+              {links.slice(7)}
+            </div>
           </div>
         </nav>
         <div className="tools">

@@ -77,3 +77,68 @@ Run `backend/.venv/bin/python e2e/page_editor.py --homepage` after a frontend bu
 |1440 px|204|152|0.010 / 0.010|75810 / 10940|0 / 143063|
 
 One local sample per configuration on the test fixture. The photo was measured first and the video used the same browser context. The smaller poster rendered early but total bytes increased. These samples cannot establish a speed advantage for real clips. No administrator content was replaced with sample footage.
+
+## Phase 3 motion and verification
+
+The existing React Router shell, theme variables, hero, native dialogs and CSS breakpoints remain in place. The app observes section headings, cards and story copy once per mounted element. They remain readable if observation is unavailable. Navigation, touch feedback, disclosure panels, carousel progress and keyboard focus share short transitions. Reduced motion skips the observer, dialog exit animation and decorative effects. No animation package, continuous JavaScript scroll handler or external service was added.
+
+An initial design animated large images and more card content. Lighthouse fell from 99 to 92 and total blocking time increased from 30 to 346 ms. The initial image zoom was removed. The desktop image effect now depends on manual carousel focus. Section reveals target text and accents. The revised design scored 99 before shortening transition durations further.
+
+Run against the seeded Compose site from the repository root with the existing Playwright browsers installed.
+
+```sh
+node e2e/motion.mjs
+node e2e/paint.mjs
+backend/.venv/bin/python e2e/page_editor.py --homepage
+backend/.venv/bin/python e2e/page_editor.py --imports
+backend/.venv/bin/python e2e/page_editor.py --directories
+backend/.venv/bin/python e2e/page_editor.py
+node e2e/flows.mjs
+make test-render
+```
+
+Motion checks passed at 390, 768 and 1440 px in both preference modes, including touch input, Escape, one-time reveals, console errors and overflow. The 390 px motion test used fourfold CPU throttling. The separate paint benchmark used unthrottled headless Chromium with GPU acceleration disabled, three fresh contexts per size, an 844 px viewport height and device scale factors of two on mobile and one on desktop. It samples paint after the headline appears, switches theme and scrolls in 24 px steps. Event Timing measures the theme interaction only. It cannot establish field INP. Task duration is cumulative browser main-thread work across the exercise. Heap measures JavaScript memory at the end.
+
+|Build|Width|Median LCP ms|CLS|Theme event ms|Frame gaps over 33.5 ms across 270 intervals|Task ms|Heap MiB|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|Before motion|390|384|0.0027|32|0|442|5|
+|Before motion|1440|448|0.0102|40|0|411|5|
+|Final|390|492|0.0027|40|0|570|5|
+|Final|1440|464|0.0102|56|0|626|5|
+
+The final build added 330 transferred JavaScript bytes and 964 CSS bytes on the homepage. Media transfer was unchanged. The three final Lighthouse performance scores were 98, 99 and 99. Median LCP was 1,803 ms versus 1,802 ms before motion. FCP was 1,125 versus 1,111 ms. CLS stayed at 0.0032. Total blocking time increased from 30 to 89 ms. The baseline was one local run.
+
+To check timing variance, a second exercise alternated the saved before and final JS and CSS bundles through Playwright request interception three times per viewport. At 390 px median LCP changed from 440 to 408 ms, theme response stayed at 48 ms and task time rose from 520 to 613 ms. At 1440 px LCP changed from 540 to 524 ms, theme response from 64 to 56 ms and task time from 527 to 606 ms. There were zero sampled gaps over 33.5 ms. Interception changes transfer behavior. Compare only within this exercise. The direction of the paint difference varied across runs. Extra browser work was consistent, even after the simplifications. The frame threshold cannot detect every missed refresh.
+
+### Final load verification
+
+|Run|VUs|Requests|Peak active|RPS|Mean ms|p50|p95|p99|Error %|Timeout %|CPU %|Min free MiB|DB connections|SQL ms|Redis MiB|Redis hits / misses|Driver CPU %|Driver RSS MiB|Lag ms|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|Final|50|150|1|16.77|14.08|14.85|20.95|36.2|0|0|11.64|2033|5|1.07|1.6|2 / 0|13.69|97.47|11.37|
+|Final|100|300|4|33.39|14.01|13.98|17.41|29.67|0|0|10.38|2071|5|0.83|1.59|6 / 1|20.65|106.77|11.17|
+|Final|200|600|3|45.48|12.05|13.21|16.28|21.61|0|0|10.72|2093|5|0.67|1.59|11 / 0|25.56|125.52|11.41|
+|Final|300|600|2|45.49|12.01|13.21|16.56|20.12|0|0|12.43|1918|5|0.69|1.59|9 / 0|23.62|126.64|11.23|
+|Final|500|1000|2|45.47|12.33|13.16|18.49|25.69|0|0|11.19|1947|5|0.72|1.59|14 / 0|22.51|129.27|11.28|
+|Final|1000|1000|4|45.47|12.65|13.32|18.3|22.34|0|0|10.4|1930|5|0.74|1.6|17 / 0|21.34|133.27|11.35|
+|Final|2000|2000|3|45.46|12.38|13.27|18.62|23.91|0|0|11.73|1918|5|0.74|1.6|29 / 1|22.22|144.89|11.5|
+|Burst|50|50|50|252.86|139.99|148.77|174.03|174.69|0|0|48.46|1979|5|1.6|1.6|3 / 0|171.16|94.66|22.23|
+|Burst|100|100|100|230.72|203.02|204.87|375.98|399.28|0|0|54.88|1952|5|0.97|1.59|2 / 0|143.5|104.77|23.35|
+
+The final 5,650 paced reads and 150 burst reads completed without errors or timeouts. At 2,000 paced visitors p95 was 18.62 ms, about 67% below the original 56.16 ms. Peak overlap was three at this stage. The largest simultaneous burst tested was 100 requests with 375.98 ms p95. This was slower than the earlier 275.28 ms burst. Client event-loop lag also increased from 11.92 to 23.35 ms. The short shared-host runs cannot isolate a cause. Do not extrapolate this burst result to a continuous rate.
+
+## Verification and release notes
+
+- `make verify` passed with 55 backend tests, 86.23% backend coverage, 11 frontend tests, migration consistency, linting, type checking, production bundling and local HTTP checks. The production Compose configuration validated.
+- The page editor saved and rendered 31 pages. The homepage, importer and directory exercises passed. Browser flows covered login, staff OTP, publishing, media upload, registration, password reset, mobile navigation and themes. Both booking race tests passed. No backend or worker errors appeared in the sampled Compose logs.
+- The visual suite exercised 20 routes per engine in Chromium, WebKit and Firefox, both themes and 11 widths between 320 and 1920 px. It logged no overflow or browser errors. Ten desktop axe scans reported no violations. These are automated checks with browser emulation. Physical devices, screen reader review and field vitals remain unverified.
+- The local Render rehearsal passed with persistent poster and range reads across container replacement, unpublication, TLS database checks, protected administration and PDF access. No production deployment or load test against a hosted provider was performed.
+- Bandit and npm audit passed. Python dependency checks passed under the repository's existing exception for CVE-2026-137940. Review that exception before release. No dependency or plan changes were made.
+
+### Changed files by responsibility
+
+The full file list is available with `git diff --name-status 95fddb8 HEAD` at this revision.
+
+- Backend Dockerfile, base settings, core snapshot, SEO and views handle connection reuse, request workers and directory rendering. Frontend API, Admin and Importer handle cancellable reads.
+- Core migration 0006, models, serializers and validation store and check slide order. Media service, delivery, edge settings, URLs and Caddy configure conversion and access. Admin, MediaEditor, HomeVisual, Home, shared types and theme support upload, preview and presentation.
+- App, motion, Common, Nav, Home and site CSS implement transitions and reduced-motion handling. Core, media and API tests plus the e2e directory cover regression, load, race, motion, paint and storage checks.
+- Back up PostgreSQL and media before release. Apply migrations before switching traffic. Keep encoder limits in place. Verify actual storage and bandwidth quotas, connection pool limits, worker memory and upstream timeouts with the intended hosting configuration. Roll back application and database together if needed. Migration reversal drops custom slide order.

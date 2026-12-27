@@ -24,10 +24,13 @@ function Hero({ item }: { item: Item }) {
             {location}
           </div>
           <h1>
-            {title.slice(0, -1).join(' ')}
-            <br />
-            {title.at(-1)}
-            <span>.</span>
+            {title.length > 1 && (
+              <span className="headlineLine">{title.slice(0, -1).join(' ')}</span>
+            )}
+            <span className="headlineLine">
+              {title.at(-1)}
+              <span>.</span>
+            </span>
           </h1>
           <p>{item.body}</p>
           <div className="buttons">
@@ -63,7 +66,7 @@ function Hero({ item }: { item: Item }) {
             <div className="slides">
               <span aria-live="polite">0{index + 1}</span>
               <div className="track">
-                <div style={{ width: (100 * (index + 1)) / images.length + '%' }} />
+                <div style={{ transform: `scaleX(${(index + 1) / images.length})` }} />
               </div>
               <span>0{images.length}</span>
               <button
