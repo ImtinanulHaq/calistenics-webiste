@@ -209,7 +209,7 @@ def listing(section):
             )[:500]
         )
     if section == "media":
-        serializer = Asset()
+        serializer = Asset(context={"admin": True})
         media = Media.objects.prefetch_related(
             Prefetch("entries", queryset=Entry.objects.only("title", "image_id")),
             Prefetch("additional", queryset=Entry.objects.only("title")),
@@ -301,10 +301,10 @@ def change(r, section, id):
                 raise ValidationError(
                     "Confirm publication rights and guardian consent."
                 )
-            upload(m, r.FILES["upload"])
+            upload(m, r.FILES["upload"], homepage=d.get("homepage_loop") == "yes")
         elif not id:
             raise ValidationError("Choose a file.")
-        return Asset(m).data
+        return Asset(m, context={"admin": True}).data
     if section in KINDS:
         obj = (
             get_object_or_404(Entry.objects.select_for_update(), pk=id, kind=section)

@@ -86,6 +86,8 @@ with tempfile.TemporaryDirectory() as tmp:
                             if "--imports" in sys.argv
                             else "e2e/directories.mjs"
                             if "--directories" in sys.argv
+                            else "e2e/homepage.mjs"
+                            if "--homepage" in sys.argv
                             else "e2e/page_editor.mjs"
                         )
                     ),

@@ -82,6 +82,7 @@ class Entry(Record):
         Media, on_delete=models.PROTECT, null=True, blank=True, related_name="videos"
     )
     show_price = models.BooleanField(default=False)
+    slide_order = models.JSONField(default=list, blank=True)
 
     class Meta:
         constraints = [

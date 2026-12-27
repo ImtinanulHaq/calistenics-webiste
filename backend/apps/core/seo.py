@@ -127,8 +127,26 @@ def index(r, route=""):
     meta = f'<title>{escape(name)}</title><link rel="canonical" href="{escape(url)}"><meta name="description" content="{escape(desc)}">'
     if not path:
         hero = find("homepage", "hero")
-        cover = hero and (hero["image_data"] or next(iter(hero["extra_data"]), None))
-        if cover and cover["small"]:
+        slides = (
+            [
+                a
+                for a in [hero["video_data"], hero["image_data"], *hero["extra_data"]]
+                if a
+            ]
+            if hero
+            else []
+        )
+        order = hero.get("slide_order", []) if hero else []
+        cover = min(
+            slides,
+            key=lambda a: (
+                order.index(str(a["id"])) if str(a["id"]) in order else len(order)
+            ),
+            default=None,
+        )
+        if cover and cover == hero["video_data"]:
+            meta += f'<link rel="preload" as="image" fetchpriority="high" href="{escape(cover["small"])}">'
+        elif cover and cover["small"]:
             small, full = escape(cover["small"]), escape(cover["file"])
             meta += f'<link rel="preload" as="image" fetchpriority="high" href="{full}" imagesrcset="{small} 720w, {full} 2000w" imagesizes="(max-width:500px) 320px, (max-width:760px) 100vw, 62vw">'
     if not valid or key in PRIVATE:

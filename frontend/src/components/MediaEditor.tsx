@@ -18,6 +18,7 @@ export function MediaEditor({
   block,
   required = false,
   video = false,
+  homepage = false,
 }: {
   label: string
   onAttach?: (id: string) => void | Promise<void>
@@ -25,6 +26,7 @@ export function MediaEditor({
   block: (v: boolean) => void
   required?: boolean
   video?: boolean
+  homepage?: boolean
 }) {
   const [url, setUrl] = useState(''),
     [file, setFile] = useState<File>(),
@@ -116,6 +118,7 @@ export function MediaEditor({
       form.set('alt', alt)
       form.set('description', alt)
       form.set('permission', 'yes')
+      if (homepage) form.set('homepage_loop', 'yes')
       const record = await upload('admin/media', form, (n) =>
         say(n >= 100 ? 'Processing…' : n + '% uploaded'),
       )
@@ -127,7 +130,9 @@ export function MediaEditor({
       }
       if (state !== 'ready')
         throw Error(
-          'Check the media library. Use a valid image or a clip up to 3 minutes and 25 MB.',
+          homepage
+            ? 'Use MP4 or WebM up to 20 seconds and 25 MB. Check the media library.'
+            : 'Check the media library. Use a valid image or a clip up to 3 minutes and 25 MB.',
         )
       await onAttach(record.id)
       setFile(undefined)
@@ -165,6 +170,12 @@ export function MediaEditor({
             horizontal(50)
             vertical(50)
             aspect(0)
+            if (homepage && f && !['video/mp4', 'video/webm'].includes(f.type)) {
+              say('Choose MP4 or WebM.')
+              e.target.value = ''
+              setFile(undefined)
+              return
+            }
             if (f && f.size > (f.type.startsWith('video') ? 25000000 : 12000000)) {
               say('Choose a smaller file. Photos up to 12 MB before cropping, video up to 25 MB.')
               e.target.value = ''
@@ -183,9 +194,18 @@ export function MediaEditor({
             <video
               controls
               src={url}
+              onError={() => {
+                setReady(false)
+                say('Unable to preview this file. Choose a playable MP4 or WebM.')
+                block(false)
+              }}
               onLoadedMetadata={(e) => {
-                if (e.currentTarget.duration > 180) {
-                  say('Trim your video to 3 minutes or less.')
+                if (e.currentTarget.duration > (homepage ? 20 : 180)) {
+                  say(
+                    homepage
+                      ? 'Trim your video to 20 seconds or less.'
+                      : 'Trim your video to 3 minutes or less.',
+                  )
                   library?.(undefined)
                 } else {
                   setReady(true)

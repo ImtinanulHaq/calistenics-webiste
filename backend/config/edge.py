@@ -41,6 +41,12 @@ class Headers:
         ):
             return JsonResponse({"error": "File too large."}, status=413)
         response = self.next(request)
+        if (
+            request.path.startswith("/published-media/")
+            and response.status_code in (200, 206)
+            and response.get("Accept-Ranges") == "bytes"
+        ):
+            response["Cache-Control"] = "private, max-age=300"
         host = settings.STORAGE_ORIGIN
         response["Content-Security-Policy"] = response.get(
             "Content-Security-Policy"

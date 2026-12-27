@@ -48,9 +48,14 @@ class Storage(http.server.BaseHTTPRequestHandler):
         self.send_header("ETag",'"test"')
         self.end_headers()
     def do_GET(self):
-        assert "X-Amz-Signature=" in self.path
+        assert "X-Amz-Signature=" in self.path or self.headers["Authorization"]
         content=objects[urlsplit(self.path).path]
-        self.send_response(200)
+        if self.headers.get("Range")=="bytes=0-15":
+            self.send_response(206)
+            self.send_header("Content-Range",f"bytes 0-15/{len(content)}")
+            content=content[:16]
+        else:
+            self.send_response(200)
         self.send_header("Content-Length",str(len(content)))
         self.end_headers()
         self.wfile.write(content)
@@ -124,6 +129,9 @@ Image.new("RGB",(80,80)).save(f,"PNG")
 upload(Media(alt="Smoke photo"),SimpleUploadedFile("photo.png",f.getvalue()))
 clip=subprocess.check_output(["ffmpeg","-v","error","-f","lavfi","-i","color=blue:s=160x120:d=1","-c:v","libx264","-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1"])
 upload(Media(alt="Smoke video",description="Test"),SimpleUploadedFile("sample.mp4",clip))
+loop = Media(alt="Loop",description="Homepage")
+upload(loop,SimpleUploadedFile("hero.mp4",clip,content_type="video/mp4"),homepage=True)
+Entry.objects.filter(kind="homepage",slug="hero").update(video=loop)
 from pypdf import PdfWriter
 doc=PdfWriter()
 doc.add_blank_page(120,120)
@@ -160,6 +168,23 @@ for name,signature in [('Smoke photo',b'WEBP'),('Smoke video',b'ftyp')]:
     asset=Media.objects.get(alt=name)
     r=requests.get(asset.file.url,verify='/cert.crt',timeout=6)
     assert r.status_code==200 and signature in r.content[:16]
+origin='http://127.0.0.1:10001'
+headers={'Host':'localhost','X-Forwarded-Proto':'https'}
+def get(path,**extra):
+    return requests.get(origin+path,headers={**headers,**extra},timeout=10)
+home=get('/')
+assert 'X-Amz-Signature' not in home.text
+items=get('/api/v1/content/').json()['items']
+loop=next(i for i in items if i['kind']=='homepage' and i['slug']=='hero')['video_data']
+assert loop['file'].startswith('/published-media/')
+poster=get(loop['small'])
+assert poster.status_code==200 and b'WEBP' in poster.content[:16]
+partial=get(loop['file'],Range='bytes=0-15')
+assert partial.status_code==206 and b'ftyp' in partial.content and len(partial.content)==16
+assert get(loop['file'],Range='bytes=0-1,5-6').status_code==416
+Media.objects.filter(pk=loop['id']).update(hidden=True)
+assert get(loop['file']).status_code==404
+print('Persistent poster, video byte ranges, signature isolation and hiding passed')
 for path in ['/','/account','/skills/planche','/community','/api/v1/programs/beginner/pdf/','/api/v1/admin/overview/','/api/v1/content/','/gallery']:
     r=requests.get('http://127.0.0.1:10001'+path,headers={'Host':'localhost','X-Forwarded-Proto':'https'},timeout=10)
     assert r.status_code==(403 if 'admin/' in path else 404 if path=='/gallery' else 200),(path,r.status_code)

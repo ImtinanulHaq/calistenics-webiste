@@ -1,19 +1,22 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowDown, MapPin, ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Photo, ButtonLink, Collection } from '../components/Common'
-import type { Item } from '../types'
+import { HomeVisual } from '../components/HomeVisual'
+import { ButtonLink, Collection } from '../components/Common'
+import type { Asset, Item } from '../types'
 import { useSite } from '../services/api'
 function Hero({ item }: { item: Item }) {
   const { location } = useSite()
   const [index, set] = useState(0)
-  const images = [item.image_data, ...item.extra_data].filter(Boolean)
+  const order = new Map(item.slide_order?.map((id, i) => [id, i]))
+  const images = [item.video_data, item.image_data, ...item.extra_data]
+    .filter((a): a is Asset => !!a)
+    .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
+  const active = images.at(index) || images[0]
   const title = item.title.replace(/\.$/, '').split(' ')
   return (
     <section className="hero">
-      <div className="heroImage">
-        <Photo asset={images[index]} hero />
-      </div>
+      <HomeVisual key={active?.id} asset={active} hero />
       <div className="wrap heroInner">
         <div className="heroCopy">
           <div className="eyebrow">
@@ -91,6 +94,7 @@ export default function Home() {
           const story =
             ['about', 'calisthenics', 'community'].includes(k) ||
             item.image_data ||
+            item.video_data ||
             ![
               'activities',
               'reels',
@@ -123,9 +127,9 @@ export default function Home() {
               <div className="wrap">
                 {story && !rows.length ? (
                   <div className="split">
-                    {item.image_data && (
-                      <div className="storyPhoto">
-                        <Photo asset={item.image_data} />
+                    {(item.video_data || item.image_data) && (
+                      <div className="storyVisual">
+                        <HomeVisual asset={item.video_data || item.image_data} />
                       </div>
                     )}
                     <div>
@@ -144,6 +148,11 @@ export default function Home() {
                       </div>
                       {action}
                     </div>
+                    {item.video_data && (
+                      <div className="storyVisual">
+                        <HomeVisual asset={item.video_data} />
+                      </div>
+                    )}
                     <Collection rows={rows} />
                   </>
                 )}

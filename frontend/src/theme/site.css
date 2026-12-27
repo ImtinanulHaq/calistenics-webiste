@@ -1334,3 +1334,72 @@ iframe {
 .adminRow .contentPlaceholder {
   width: 120px;
 }
+
+.storyVisual,
+.storyVisual .storyPhoto {
+  position: relative;
+}
+.strip.calisthenics .storyVisual {
+  order: 2;
+}
+.storyVisual video,
+.heroImage video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+}
+.heroImage video {
+  filter: grayscale(1) contrast(1.06);
+}
+.storyVisual video {
+  filter: saturate(0.5);
+}
+.storyVisual video.playing,
+.heroImage video.playing {
+  opacity: 1;
+}
+.loopToggle {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  right: 16px;
+  background: #101113ca;
+  color: white;
+  border: 1px solid #ffffff70;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+@media (max-width: 760px) {
+  .heroImage video {
+    object-position: 65% 18%;
+  }
+  .strip.calisthenics .storyVisual {
+    order: initial;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loopToggle {
+    display: none;
+  }
+}
+.slideOrder > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.slideOrder span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.slideOrder button {
+  min-height: 44px;
+}

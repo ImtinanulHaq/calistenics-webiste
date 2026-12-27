@@ -2,13 +2,28 @@ import re
 from urllib.parse import urlsplit
 
 import nh3
+from django.conf import settings
 from rest_framework import serializers as s
+
+from apps.media_library.delivery import delivery_url
 
 from .models import Entry, Media, Message
 from .routes import BUILT_IN, RESERVED
 
 
 class Asset(s.ModelSerializer):
+    def to_representation(self, instance):
+        if (
+            getattr(settings, "RENDER_PUBLIC", False) and not self.context.get("admin")
+        ) or (instance.file and instance.file.name.startswith("loops/")):
+            for field in ("file", "small"):
+                self.fields[field].use_url = False
+            data = super().to_representation(instance)
+            for field in ("file", "small"):
+                data[field] = delivery_url(instance, field)
+            return data
+        return super().to_representation(instance)
+
     x = s.IntegerField(min_value=0, max_value=100, required=False)
     y = s.IntegerField(min_value=0, max_value=100, required=False)
 
@@ -31,6 +46,7 @@ class Asset(s.ModelSerializer):
 
 
 class Content(s.ModelSerializer):
+    slide_order = s.ListField(child=s.UUIDField(), required=False, max_length=100)
     image_data = Asset(source="image", read_only=True)
     extra_data = Asset(source="extras", many=True, read_only=True)
     video_data = Asset(source="video", read_only=True)
@@ -62,6 +78,7 @@ class Content(s.ModelSerializer):
             "location",
             "price",
             "show_price",
+            "slide_order",
             "image_data",
             "extra_data",
             "reel",
@@ -83,6 +100,20 @@ class Content(s.ModelSerializer):
         kind = get("kind")
         if self.instance and kind != self.instance.kind:
             raise s.ValidationError("Cannot change type.")
+        if "slide_order" in data:
+            ids = [str(value) for value in data["slide_order"]]
+            if ids and (
+                kind != "homepage" or get("slug") != "hero" or len(ids) != len(set(ids))
+            ):
+                raise s.ValidationError("Use unique slide IDs for the homepage hero.")
+            if ids:
+                photos = data.get("extras")
+                if photos is None:
+                    photos = self.instance.extras.all() if self.instance else []
+                valid = {str(a.pk) for a in [get("image"), get("video"), *photos] if a}
+                if not set(ids) <= valid:
+                    raise s.ValidationError("Order only selected slides.")
+            data["slide_order"] = ids
         if kind == "pages":
             slug = get("slug")
             if not slug or slug in RESERVED or slug != slug.lower():
@@ -166,6 +197,21 @@ class Content(s.ModelSerializer):
             if not visible(out["image_data"]):
                 out["image_data"] = None
             out["extra_data"] = list(filter(visible, out["extra_data"]))
+        if (
+            instance.kind == "homepage"
+            and instance.slug == "hero"
+            and out["slide_order"]
+        ):
+            visible_ids = {
+                str(a["id"])
+                for a in [out["image_data"], out["video_data"], *out["extra_data"]]
+                if a
+            }
+            out["slide_order"] = [
+                key for key in out["slide_order"] if key in visible_ids
+            ]
+        else:
+            out.pop("slide_order", None)
         return out
 
 

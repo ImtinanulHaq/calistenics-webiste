@@ -85,6 +85,9 @@ function Editor({
   const query = useQueryClient(),
     { items } = useSite()
   const [replacement, setReplacement] = useState<File>()
+  const [useVideo, setVideoMode] = useState(!!row.video)
+  const [clip, setClip] = useState(row.video || '')
+  const [order, setOrder] = useState(row.slide_order || [])
   const [extra, addExtra] = useState<string[]>(row.extras || [])
   const [attaching, block] = useState(false)
   const [skills, unlock] = useState(row.steps || '')
@@ -120,6 +123,16 @@ function Editor({
   const pictures = assets.filter(
     (a) => a.status === 'ready' && a.file?.split('?')[0].endsWith('.webp'),
   )
+  const slides = [...new Set([useVideo ? clip : '', image, ...extra].filter(Boolean))]
+  const ordered = [
+    ...order.filter((id) => slides.includes(id)),
+    ...slides.filter((id) => !order.includes(id)),
+  ]
+  function chooseClip(id: string) {
+    setClip(id)
+    setOrder([id, ...ordered.filter((key) => key !== id && key !== clip)])
+    setDirty(true)
+  }
   const refresh = async () => {
     await reloadAssets()
     setDirty(true)
@@ -177,6 +190,11 @@ function Editor({
         if (!staff) {
           data.image = image || null
           data.extras = extra
+          if (section === 'homepage') {
+            if (useVideo && !clip) throw Error('Attach a homepage loop or choose Image.')
+            data.video = useVideo ? clip : null
+            if (row.slug === 'hero') data.slide_order = ordered
+          }
           if (section === 'reels') data.video = data.video || null
           if (section === 'programs') {
             const file = form.get('document') as File
@@ -406,6 +424,72 @@ function Editor({
               </>
             )}
             {input('position', 'Display order', 'number')}
+            {section === 'homepage' && (
+              <>
+                <label>
+                  Media type
+                  <select
+                    value={useVideo ? 'video' : 'image'}
+                    onChange={(e) => setVideoMode(e.target.value === 'video')}
+                  >
+                    <option value="image">Image</option>
+                    <option value="video">Video</option>
+                  </select>
+                </label>
+                {useVideo && (
+                  <div className="panel">
+                    <p>
+                      Silent loop · MP4 or WebM · up to 20 seconds and 25 MB. For best results use a
+                      short landscape clip.
+                    </p>
+                    <MediaEditor
+                      video
+                      homepage
+                      label="Upload homepage video"
+                      block={block}
+                      onAttach={async (id) => {
+                        await refresh()
+                        chooseClip(id)
+                      }}
+                    />
+                    <label>
+                      Homepage video
+                      <select value={clip} onChange={(e) => chooseClip(e.target.value)}>
+                        <option value="">Select a processed loop</option>
+                        {assets
+                          .filter(
+                            (a) =>
+                              a.status === 'ready' &&
+                              a.small &&
+                              a.file?.split('?')[0].endsWith('.mp4'),
+                          )
+                          .map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.alt}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    {clip && (
+                      <>
+                        <Photo asset={assets.find((a) => a.id === clip)} />
+                        <button
+                          className="action"
+                          type="button"
+                          onClick={() => {
+                            setClip('')
+                            setVideoMode(false)
+                            setDirty(true)
+                          }}
+                        >
+                          Remove video
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
             <MediaEditor
               label={section === 'reels' ? 'Upload custom cover' : 'Upload image'}
               block={block}
@@ -473,6 +557,35 @@ function Editor({
                 ))}
               </select>
             </label>
+            {labels && ordered.length > 1 && (
+              <fieldset className="slideOrder">
+                <legend>Hero slide order</legend>
+                {ordered.map((id, i) => (
+                  <div key={id}>
+                    <span>
+                      {i + 1}. {assets.find((a) => a.id === id)?.alt}
+                    </span>
+                    {[-1, 1].map((step) => (
+                      <button
+                        key={step}
+                        className="action"
+                        type="button"
+                        disabled={!ordered[i + step]}
+                        onClick={() => {
+                          const next = [...ordered]
+                          next.splice(i, 1)
+                          next.splice(i + step, 0, id)
+                          setOrder(next)
+                          setDirty(true)
+                        }}
+                      >
+                        {step < 0 ? 'Earlier' : 'Later'}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </fieldset>
+            )}
             {!isPage && (
               <>
                 {check('featured', 'Featured')}
@@ -485,7 +598,11 @@ function Editor({
             </button>
             {preview && (
               <div className="panel">
-                <Photo asset={assets.find((a) => a.id === image)} />
+                <Photo
+                  asset={assets.find(
+                    (a) => a.id === (section === 'homepage' && useVideo ? clip : image),
+                  )}
+                />
                 <h2>{preview.title}</h2>
                 <p>{preview.body}</p>
                 <p>{preview.steps}</p>

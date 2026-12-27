@@ -150,7 +150,8 @@ def validate_entry(kind, data, get, instance, *, partial_profile=False):
         raise ValidationError("Use a Google Maps location or share link.")
     video = get("video")
     if video and (
-        kind != "reels"
+        kind not in ("reels", "homepage")
+        or (kind == "homepage" and not video.small)
         or video.status != "ready"
         or video.hidden
         or not video.file.name.endswith(".mp4")

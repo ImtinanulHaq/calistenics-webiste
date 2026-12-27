@@ -29,6 +29,7 @@ export type Item = {
   shortcode: string
   has_pdf: boolean
   available: boolean
+  slide_order?: string[]
   video?: string
   video_data?: Asset
   whatsapp: string

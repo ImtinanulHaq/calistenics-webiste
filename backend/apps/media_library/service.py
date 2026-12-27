@@ -84,9 +84,18 @@ def store_image(m, path):
             setattr(m, field, name)
 
 
-def upload(m, f):
+def upload(m, f, *, homepage=False):
     ext = Path(f.name).suffix.lower()
     video = ext in [".mp4", ".webm"]
+    homepage = homepage or bool(m.file and m.file.name.endswith(".mp4") and m.small)
+    if homepage and (
+        not video
+        or f.size > 25000000
+        or f.content_type != {".mp4": "video/mp4", ".webm": "video/webm"}[ext]
+    ):
+        raise ValidationError("Choose a matching MP4 or WebM video up to 25 MB.")
+    if homepage and m.videos.exclude(kind="homepage").exists():
+        raise ValidationError("Upload a separate homepage loop to preserve reel audio.")
     if (
         f.size
         > int(os.getenv("VIDEO_MB", "100") if video else os.getenv("IMAGE_MB", "10"))
@@ -114,20 +123,23 @@ def upload(m, f):
     m.save()
     if getattr(settings, "INLINE_JOBS", False):
         with media_lock:
-            dispatch(process, str(m.pk), str(path))
+            dispatch(process, str(m.pk), str(path), homepage)
         m.refresh_from_db()
     else:
-        transaction.on_commit(lambda: dispatch(process, str(m.pk), str(path)))
+        transaction.on_commit(lambda: dispatch(process, str(m.pk), str(path), homepage))
 
 
 @shared_task
-def process(pk, filename):
+def process(pk, filename, homepage=False):
     path = Path(filename)
     output = None
+    created = []
     inline = getattr(settings, "INLINE_JOBS", False)
     try:
-        scan(path)
         m = Media.objects.get(pk=pk)
+        if m.status != "processing":
+            return
+        scan(path)
         old = [m.file.name, m.small.name]
         if path.suffix in [".mp4", ".webm"]:
             opts = [
@@ -158,30 +170,61 @@ def process(pk, filename):
                 2073600 if inline else 8294400
             ):
                 raise ValueError
+            if homepage and (
+                duration > 20 or stream["width"] < 2 or stream["height"] < 2
+            ):
+                raise ValueError
             compatible = (
                 stream["codec_name"] == "h264" and stream["pix_fmt"] == "yuv420p"
             )
             audio = next((t for t in info["streams"] if t["codec_type"] == "audio"), {})
             name = uuid.uuid4().hex + ".mp4"
             output = path.with_name(name)
+            encoding = [
+                "-map",
+                "0:a:0?",
+                "-c:v",
+                "copy" if compatible else "libx264",
+                "-c:a",
+                "copy" if audio.get("codec_name") == "aac" else "aac",
+            ]
+            if homepage:
+                encoding = [
+                    "-an",
+                    "-sn",
+                    "-dn",
+                    "-t",
+                    "20",
+                    "-vf",
+                    "fps=24,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    "24",
+                    "-maxrate",
+                    "1800k",
+                    "-bufsize",
+                    "3600k",
+                ]
             subprocess.run(
                 [
                     "ffmpeg",
                     *opts,
+                    "-threads",
+                    "2",
                     "-i",
                     filename,
                     "-map_metadata",
                     "-1",
                     "-map",
                     "0:v:0",
-                    "-map",
-                    "0:a:0?",
-                    "-c:v",
-                    "copy" if compatible else "libx264",
+                    *encoding,
                     "-threads",
                     "2",
-                    "-c:a",
-                    "copy" if audio.get("codec_name") == "aac" else "aac",
                     "-movflags",
                     "+faststart",
                     str(output),
@@ -189,11 +232,44 @@ def process(pk, filename):
                 timeout=55 if inline else 600,
                 check=True,
             )
-            if inline and output.stat().st_size > 25000000:
+            if (inline or homepage) and output.stat().st_size > 25000000:
                 raise ValueError
-            with output.open("rb") as stream:
-                m.file = default_storage.save(name, File(stream))
             m.small = ""
+            if homepage:
+                frame = subprocess.check_output(
+                    [
+                        "ffmpeg",
+                        "-v",
+                        "error",
+                        "-threads",
+                        "1",
+                        "-i",
+                        str(output),
+                        "-frames:v",
+                        "1",
+                        "-f",
+                        "image2pipe",
+                        "-vcodec",
+                        "png",
+                        "-threads",
+                        "1",
+                        "pipe:1",
+                    ],
+                    timeout=10,
+                )
+                poster = BytesIO()
+                with Image.open(BytesIO(frame)) as image:
+                    image.save(poster, format="WEBP", quality=84)
+                m.small = default_storage.save(
+                    "loops/" + uuid.uuid4().hex + ".webp",
+                    ContentFile(poster.getvalue()),
+                )
+                created.append(m.small.name)
+            with output.open("rb") as stream:
+                m.file = default_storage.save(
+                    "loops/" + name if homepage else name, File(stream)
+                )
+                created.append(m.file.name)
         else:
             store_image(m, path)
         m.status = "ready"
@@ -204,6 +280,11 @@ def process(pk, filename):
                     lambda key=name: default_storage.delete(key), robust=True
                 )
     except Exception:
+        for key in created:
+            try:
+                default_storage.delete(key)
+            except OSError:
+                pass
         if inline:
             raise MediaFailure() from None
         Media.objects.filter(pk=pk).update(status="failed")
