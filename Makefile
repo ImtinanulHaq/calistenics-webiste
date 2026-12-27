@@ -18,6 +18,7 @@ restore:
 e2e:
 	backend/.venv/bin/python e2e/page_editor.py --imports
 	docker compose exec -T backend python manage.py shell < e2e/capacity.py
+	docker compose exec -T backend python manage.py shell < e2e/window.py
 	node e2e/flows.mjs
 	cd frontend && node visual.mjs
 test-pages:

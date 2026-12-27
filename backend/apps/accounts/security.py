@@ -11,7 +11,8 @@ from cryptography.fernet import Fernet
 from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.password_validation import CommonPasswordValidator
-from django.core.cache import cache
+from django.core.cache import cache, caches
+from django.core.cache.backends.redis import RedisCache
 from django.core.exceptions import ValidationError as Invalid
 from django.db import IntegrityError
 from rest_framework.exceptions import APIException, Throttled, ValidationError
@@ -124,6 +125,19 @@ def limit(key, n, seconds):
     try:
         if getattr(settings, "RENDER_PUBLIC", False):
             if counter(key, seconds) > n:
+                raise Throttled(seconds)
+            return
+        backend = caches["default"]
+        if isinstance(backend, RedisCache):
+            # Match Django's integer encoding and namespace. MULTI/EXEC prevents
+            # expiry between operations. NX preserves the original window.
+            name = backend.make_and_validate_key(key)
+            client = backend._cache.get_client(name, write=True)
+            with client.pipeline(transaction=True) as pipe:
+                pipe.incr(name)
+                pipe.expire(name, seconds, nx=True)
+                hits, _ = pipe.execute()
+            if hits > n:
                 raise Throttled(seconds)
             return
         if not cache.add(key, 1, seconds) and cache.incr(key) > n:
