@@ -36,7 +36,8 @@ PORT=10001
 END
 cat >"$tmp/storage.py" <<'PY'
 import ssl,http.server
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
+from xml.sax.saxutils import escape
 objects={}
 class Storage(http.server.BaseHTTPRequestHandler):
     protocol_version="HTTP/1.1"
@@ -49,7 +50,20 @@ class Storage(http.server.BaseHTTPRequestHandler):
         self.end_headers()
     def do_GET(self):
         assert "X-Amz-Signature=" in self.path or self.headers["Authorization"]
-        content=objects[urlsplit(self.path).path]
+        request=urlsplit(self.path)
+        if request.query and 'X-Amz-Signature' not in request.query and request.path.rstrip('/').endswith(('/fitness-media','/restored','/invalid')):
+            prefix=request.path.rstrip('/')+'/'
+            rows=[f'<Contents><Key>{escape(k[len(prefix):])}</Key><Size>{len(v)}</Size></Contents>'
+                  for k,v in sorted(objects.items()) if k.startswith(prefix)]
+            limit=int(parse_qs(request.query).get('max-keys',['1000'])[0])
+            data=('<ListBucketResult><IsTruncated>false</IsTruncated>'+''.join(rows[:limit])+'</ListBucketResult>').encode()
+            self.send_response(200)
+            self.send_header("Content-Type","application/xml")
+            self.send_header("Content-Length",str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        content=objects[request.path]
         if self.headers.get("Range")=="bytes=0-15":
             self.send_response(206)
             self.send_header("Content-Range",f"bytes 0-15/{len(content)}")
@@ -72,7 +86,7 @@ docker run -d --network "$net" --network-alias mock.storage.supabase.co --name "
 for i in {1..40}; do docker inspect -f "{{.State.Running}}" "$pg" | grep -q true || { docker logs "$pg"; exit 1; }; docker exec "$pg" pg_isready -h localhost -U postgres >/dev/null && break; sleep 1; done
 docker exec "$pg" psql -U postgres -c 'create role anon; create role authenticated;'
 start() {
- docker run -d --name "$web" --memory 512m --network "$net" --env-file "$tmp/env" -v "$tmp/crt:/cert.crt:ro" "$image" >/dev/null
+ docker run -d --name "$web" --network-alias web --memory 512m --network "$net" --env-file "$tmp/env" -v "$tmp/crt:/cert.crt:ro" "$image" >/dev/null
  for i in {1..90}; do
    if docker exec "$web" python -c 'import urllib.request;urllib.request.urlopen("http://127.0.0.1:10001/readyz",timeout=2)' 2>/dev/null; then return; fi
    sleep 2
@@ -198,3 +212,38 @@ for path in ['/','/account','/skills/planche','/community','/api/v1/programs/beg
     print(path,r.status_code)
 print("Recreated production container, database isolation and asset reads passed")
 PY
+
+if [[ "${INLINE_LOAD:-0}" == 1 ]]; then
+  docker update --cpus 0.1 "$web" >/dev/null
+  docker run --rm -i --network "$net" --env-file "$tmp/env" -v "$tmp/crt:/cert.crt:ro" "$image" python manage.py shell <e2e/inline_load.py
+  docker exec "$web" cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
+fi
+
+if [[ "${ARCHIVE_TEST:-0}" == 1 ]]; then
+  # Use temporary identities, two test buckets and the actual streaming archive code.
+  age-keygen -o "$tmp/identity" 2>/dev/null
+  recipient=$(age-keygen -y "$tmp/identity")
+  archive() {
+    docker run --rm -i --network "$net" --env-file "$tmp/env" -v "$tmp/crt:/cert.crt:ro" \
+      -v "$PWD/scripts/storage.py:/app/archive.py:ro" "$image" python -c '
+import runpy, sys
+from django.conf import settings
+settings.STORAGES["default"]["OPTIONS"]["bucket_name"] = sys.argv.pop()
+runpy.run_path("archive.py")
+' "$1" "$2"
+  }
+  archive backup fitness-media | age -r "$recipient" -o "$tmp/media.age"
+  age -d -i "$tmp/identity" "$tmp/media.age" | archive restore restored
+  archive backup restored >"$tmp/check.tar"
+  age -d -i "$tmp/identity" "$tmp/media.age" | cmp - "$tmp/check.tar"
+  tar tf "$tmp/check.tar" >"$tmp/names"
+  grep -Eq '^loops/[0-9a-f]{32}\.mp4$' "$tmp/names"
+  grep -Eq '^loops/[0-9a-f]{32}\.webp$' "$tmp/names"
+  if archive restore restored </dev/null 2>"$tmp/refusal"; then exit 1; fi
+  grep -q 'Restore requires a new empty bucket' "$tmp/refusal"
+  if python3 -c 'import sys,tarfile
+with tarfile.open(fileobj=sys.stdout.buffer,mode="w|") as t:
+    t.addfile(tarfile.TarInfo("loops/../bad.mp4"))' | archive restore invalid 2>"$tmp/reject"; then exit 1; fi
+  grep -q 'Unexpected object key' "$tmp/reject"
+  echo "Encrypted media round trip, loop pair, nonempty restore and invalid key checks passed"
+fi

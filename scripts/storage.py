@@ -12,7 +12,9 @@ bucket = default_storage.bucket
 
 
 def validate(name):
-    if not re.fullmatch(r"(defaults/)?[a-zA-Z0-9_-]+\.(webp|mp4)", name):
+    if not re.fullmatch(
+        r"(?:(?:defaults/)?[a-zA-Z0-9_-]+|loops/[0-9a-f]{32})\.(webp|mp4)", name
+    ):
         raise ValueError("Unexpected object key. Use a dedicated app bucket.")
 
 

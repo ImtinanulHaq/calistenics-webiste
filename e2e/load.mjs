@@ -90,6 +90,7 @@ try {
     "/api/v1/site-config/",
   ];
   const burst = process.argv.includes("--burst");
+  const identity = process.argv.includes("--identity");
   const stages = burst ? [50, 100] : [50, 100, 200, 300, 500, 1000, 2000];
   for (const users of stages) {
     const readings = [await sample()];
@@ -138,12 +139,14 @@ try {
         peak = Math.max(peak, ++active);
         try {
           const res = await fetch(origin + route, {
+            headers: identity ? { "Accept-Encoding": "identity" } : undefined,
             signal: AbortSignal.timeout(5000),
             redirect: "error",
           });
           const body = await res.arrayBuffer();
           if (
             !res.ok ||
+            (identity && res.headers.has("content-encoding")) ||
             !body.byteLength ||
             (!route.startsWith("/media/") &&
               !res.headers.get("cache-control")?.includes("no-store"))
@@ -174,6 +177,7 @@ try {
       JSON.stringify({
         users,
         burst,
+        identity,
         count,
         peak,
         rps: round((count * 1000) / elapsed),

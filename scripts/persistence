@@ -2,7 +2,14 @@
 set -eu
 snapshot(){
  docker compose exec -T db psql -U postgres -d community -Atc 'select id from core_entry order by id' | sha256sum
- docker compose exec -T backend sh -c 'cd /media-data && sha256sum ./* | sort' | sha256sum
+ docker compose exec -T backend python -c '
+import hashlib
+from pathlib import Path
+for path in sorted(Path("/media-data").rglob("*")):
+    if path.is_file():
+        with path.open("rb") as stream:
+            print(path, hashlib.file_digest(stream, "sha256").hexdigest())
+'
 }
 old=$(snapshot)
 docker compose down
