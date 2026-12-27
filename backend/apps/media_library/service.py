@@ -69,7 +69,7 @@ def check(file, extension):
     raise ValidationError("Invalid file or unsupported format.")
 
 
-def store_image(m, path):
+def store_image(m, path, *, store=None):
     with Image.open(path) as im:
         image = ImageOps.exif_transpose(im).convert("RGBA")
         image.info.clear()
@@ -80,11 +80,11 @@ def store_image(m, path):
                 name = f"defaults/{m.slot}-{field}.webp"
             buf = BytesIO()
             image.save(buf, format="WEBP", quality=85)
-            name = default_storage.save(name, ContentFile(buf.getvalue()))
+            name = (store or default_storage.save)(name, ContentFile(buf.getvalue()))
             setattr(m, field, name)
 
 
-def upload(m, f, *, homepage=False):
+def validate_upload(m, f, homepage):
     ext = Path(f.name).suffix.lower()
     video = ext in [".mp4", ".webm"]
     homepage = homepage or bool(m.file and m.file.name.endswith(".mp4") and m.small)
@@ -94,8 +94,6 @@ def upload(m, f, *, homepage=False):
         or f.content_type != {".mp4": "video/mp4", ".webm": "video/webm"}[ext]
     ):
         raise ValidationError("Choose a matching MP4 or WebM video up to 25 MB.")
-    if homepage and m.videos.exclude(kind="homepage").exists():
-        raise ValidationError("Upload a separate homepage loop to preserve reel audio.")
     if (
         f.size
         > int(os.getenv("VIDEO_MB", "100") if video else os.getenv("IMAGE_MB", "10"))
@@ -106,13 +104,13 @@ def upload(m, f, *, homepage=False):
         25000000 if video else 6000000
     ):
         raise ValidationError("Maximum 6 MB per image or 25 MB per video.")
-    if video and (not m.description or m.entries.exists() or m.additional.exists()):
-        raise ValidationError(
-            "Add a video description and use a separate file for covers."
-        )
-    if not video and m.videos.exists():
-        raise ValidationError("This file is used as a video.")
+    validate_usage(m, video, homepage)
     check(f, ext)
+    return ext, homepage
+
+
+def upload(m, f, *, homepage=False):
+    ext, homepage = validate_upload(m, f, homepage)
     path = Path(getattr(settings, "PENDING_ROOT", "/pending")) / (
         uuid.uuid4().hex + ext
     )
@@ -292,3 +290,14 @@ def process(pk, filename, homepage=False):
         path.unlink(missing_ok=True)
         if output:
             output.unlink(missing_ok=True)
+
+
+def validate_usage(m, video, homepage):
+    if homepage and m.videos.exclude(kind="homepage").exists():
+        raise ValidationError("Upload a separate homepage loop to preserve reel audio.")
+    if video and (not m.description or m.entries.exists() or m.additional.exists()):
+        raise ValidationError(
+            "Add a video description and use a separate file for covers."
+        )
+    if not video and m.videos.exists():
+        raise ValidationError("This file is used as a video.")

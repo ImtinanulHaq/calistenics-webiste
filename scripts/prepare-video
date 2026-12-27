@@ -1,0 +1,29 @@
+#!/bin/sh
+# Local only. The original is never overwritten or silently trimmed.
+set -eu
+if [ "$#" -ne 3 ]; then
+  echo "Usage: scripts/prepare-video loop|reel INPUT OUTPUT.mp4" >&2
+  exit 2
+fi
+mode=$1
+input=$2
+output=$3
+case "$output" in *.mp4) ;; *) echo "Choose an MP4 output." >&2; exit 2;; esac
+case "$mode" in
+  loop) seconds=20; set -- -an ;;
+  reel) seconds=180; set -- -map '0:a:0?' -c:a aac -b:a 96k ;;
+  *) echo "Choose loop or reel." >&2; exit 2 ;;
+esac
+test ! -e "$output" || { echo "Choose a new output path." >&2; exit 2; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+ffmpeg -nostdin -v error -xerror -i "$input" -map 0:v:0 "$@" -map_metadata -1 -map_chapters -1 \
+  -vf "fps=24,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" \
+  -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 24 -maxrate 1800k -bufsize 3600k \
+  -threads 2 -movflags +faststart "$tmp/ready.mp4"
+duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$tmp/ready.mp4")
+awk -v d="$duration" -v max="$seconds" 'BEGIN {exit !(d>0 && d<=max)}' || {
+  echo "Trim the source to at most $seconds seconds and retry." >&2; exit 1; }
+test "$(wc -c < "$tmp/ready.mp4")" -le 25000000 || {
+  echo "Output exceeds 25 MB. Shorten the source and retry." >&2; exit 1; }
+(set -C; cat "$tmp/ready.mp4" > "$output")

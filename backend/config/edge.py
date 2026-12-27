@@ -1,4 +1,5 @@
 from ipaddress import ip_address
+from threading import Lock
 
 from django.conf import settings
 from django.db import DatabaseError, connection
@@ -29,6 +30,7 @@ def client_ip(request):
 class Headers:
     def __init__(self, get_response):
         self.next = get_response
+        self.media_slot = Lock()
 
     def __call__(self, request):
         if request.path in ("/healthz", "/readyz"):
@@ -40,7 +42,27 @@ class Headers:
             and int(request.META.get("CONTENT_LENGTH") or 0) > 26_000_000
         ):
             return JsonResponse({"error": "File too large."}, status=413)
-        response = self.next(request)
+        # The Render entry point uses one process and two request threads.
+        # Reserve at most one for multipart body reads, storage and validation.
+        if (
+            request.path.startswith("/api/v1/admin/media/")
+            and request.method in ("POST", "PATCH")
+            and request.content_type == "multipart/form-data"
+        ):
+            if not self.media_slot.acquire(blocking=False):
+                return JsonResponse(
+                    {
+                        "error": "Another upload is in progress. Wait for it to finish and retry."
+                    },
+                    status=409,
+                    headers={"Cache-Control": "no-store"},
+                )
+            try:
+                response = self.next(request)
+            finally:
+                self.media_slot.release()
+        else:
+            response = self.next(request)
         if (
             request.path.startswith("/published-media/")
             and response.status_code in (200, 206)

@@ -3,10 +3,12 @@
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import requests
 from apps.accounts.models import User
-from apps.core.models import Entry
+from apps.core.models import Entry, Media
 from apps.media_library.delivery import delivery_url
 from django.conf import settings
 from django.db import connection
@@ -42,29 +44,39 @@ for i in range(2):
 
 
 def clip(seconds):
-    return subprocess.check_output(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            f"testsrc2=s=1280x720:d={seconds}",
-            "-c:v",
-            "libx264",
-            "-threads",
-            "2",
-            "-movflags",
-            "frag_keyframe+empty_moov",
-            "-f",
-            "mp4",
-            "pipe:1",
-        ]
-    )
+    with TemporaryDirectory() as tmp:
+        source = Path(tmp) / "fixture.mp4"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                f"testsrc2=s=1280x720:r=24:d={seconds}",
+                "-c:v",
+                "libx264",
+                "-threads",
+                "2",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "24",
+                "-maxrate",
+                "1800k",
+                "-bufsize",
+                "3600k",
+                "-movflags",
+                "+faststart",
+                str(source),
+            ],
+            check=True,
+        )
+        return source.read_bytes()
 
 
-def send(h, data):
+def send(h, data, expected=(200, 409)):
     t = time.monotonic()
     r = h.post(
         origin + "/api/v1/admin/media/",
@@ -80,8 +92,8 @@ def send(h, data):
     print(
         "upload", len(data), r.status_code, round(time.monotonic() - t, 2), flush=True
     )
-    if r.status_code not in (200, 503):
-        raise RuntimeError(r.status_code)
+    if r.status_code not in expected:
+        raise RuntimeError((r.status_code, r.text[:140]))
     if r.status_code == 200:
         assert r.json()["status"] == "ready"
         return r.json()["id"]
@@ -97,6 +109,7 @@ def read(path):
 with ThreadPoolExecutor(max_workers=10) as pool:
     for seconds, count in [(2, 1), (2, 2), (20, 1)]:
         data = clip(seconds)
+        before = Media.objects.count()
         tasks = [pool.submit(send, h, data) for h in clients[:count]]
         time.sleep(0.45)
         visitors = [pool.submit(read, p) for p in ["/healthz", "/", "/", "/", "/"]]
@@ -106,10 +119,14 @@ with ThreadPoolExecutor(max_workers=10) as pool:
                 "select count(*),count(*) filter(where wait_event_type='Lock') from pg_stat_activity where datname=current_database()"
             )
             print("DB total, waiting", c.fetchone())
-        print("health and home ms", [v.result()[0] for v in visitors])
+        latencies = [v.result()[0] for v in visitors]
+        print("health and home ms", latencies)
+        assert max(latencies) < 5000
         ids = [t.result() for t in tasks]
-        if seconds == 2:
-            assert all(ids)
+        ids = [key for key in ids if key]
+        assert len(ids) == 1 and Media.objects.count() == before + 1
+        assert not Media.objects.filter(status="processing").exists()
+        if ids:
             hero = Entry.objects.get(kind="homepage", slug="hero")
             hero.video_id = ids[0]
             hero.save()
@@ -124,3 +141,9 @@ with ThreadPoolExecutor(max_workers=10) as pool:
                 sum(b for _, b in results),
                 sorted(t for t, _ in results)[28],
             )
+
+before = Media.objects.count()
+for invalid in [b"not video", data[: len(data) // 2], b"x" * 25000001]:
+    send(clients[0], invalid, (400, 413))
+    assert Media.objects.count() == before
+print("Invalid, truncated and oversized files rejected without new rows")

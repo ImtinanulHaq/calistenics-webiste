@@ -58,7 +58,7 @@ Run `scripts/render-admin send_test_email` and enter your own inbox. Accepted me
 
 ## 10. Admin
 
-Open `/admin` → Brand settings, Homepage, Pages, Navigation and Social. Replace placeholders and review consent, sample events and legal pages. Follow [the staff guide](ADMIN_GUIDE.md). Test a small image upload, reload after a redeploy, and check light and dark modes on phone and desktop. Uploads are capped at 6 MB and 8 megapixels for photos, 25 MB and 1080p for video. Prefer short clips. Transcoding can time out on Free.
+Open `/admin` → Brand settings, Homepage, Pages, Navigation and Social. Replace placeholders and review consent, sample events and legal pages. Follow [the staff guide](ADMIN_GUIDE.md). Test a small image upload, reload after a redeploy, and check light and dark modes on phone and desktop. Uploads are capped at 6 MB and 8 megapixels for photos, 25 MB and 720p for video. Follow the [local preparation instructions](#preparing-videos-for-render).
 
 ## 11. Optional domain
 
@@ -98,3 +98,14 @@ Set the public contact destinations under **Admin → Brand settings** after the
 Optional server variables belong in local `.env` or **Render → service → Environment**. Keep them out of the React build and Git. Set `META_OEMBED_TOKEN` for permitted [Instagram oEmbed](https://developers.facebook.com/docs/graph-api/reference/instagram-oembed/) data. A cover or caption is not guaranteed. Set `INSTAGRAM_ACCESS_TOKEN` for a professional account authorized to read its own media via Instagram Login. The importer checks up to 100 recent media records for the exact Reel. It can save a matching cover in the library. Use manual title, description and cover if access expires or the post is elsewhere. YouTube uses public [oEmbed](https://oembed.com/) data. Uploaded clips need the same persistent bucket as photos. PDFs are in PostgreSQL.
 
 Before release, run `make test-render` locally. Then sign in on the actual service, upload a disposable program PDF, photo and video, record the public URLs and redeploy. Open the files again in a private browser, check download bytes and playback, verify email and provider access, and remove test data. The local TLS and storage fixtures cannot verify cloud permissions.
+
+## Preparing videos for Render
+
+Use your local FFmpeg and ffprobe installation with libx264. From the project root choose a new output filename. Keep your source file.
+
+```sh
+scripts/prepare-video loop training.mov homepage.mp4
+scripts/prepare-video reel training.webm reel.mp4
+```
+
+Upload the prepared MP4 using the existing media editor. Loops are silent and limited to 20 seconds. Reels can retain AAC audio and last up to 180 seconds. The server checks the actual H.264 stream, yuv420p, at most 30 fps, maximum 1280 × 720 or 720 × 1280 and 25 MB. The script targets 24 fps. Trim longer footage before conversion. If the server cannot check a dense clip within its time budget, shorten it or use a smaller source. Wait for one upload to finish before starting another. HTTP 409 means the upload was declined while another was running. Retry after it finishes. The server still generates the loop poster.

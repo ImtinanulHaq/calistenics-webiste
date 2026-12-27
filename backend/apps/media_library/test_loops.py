@@ -118,3 +118,97 @@ def test_loop_lifecycle(admin):
     assert admin.patch(url, {"video": None}, format="json").status_code == 200
     assert admin.delete(media_url).status_code == 200
     assert all(not f.storage.exists(f.name) for f in [clip.file, clip.small])
+
+
+def test_render_admission():
+    from django.test import RequestFactory
+
+    from config.edge import Headers
+
+    edge = Headers(None)
+    with edge.media_slot:
+        response = edge(RequestFactory().post("/api/v1/admin/media/", {"a": "b"}))
+        assert response.status_code == 409
+        assert edge(RequestFactory().get("/healthz")).status_code == 200
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="Needs FFmpeg")
+def test_render_upload(admin, settings, tmp_path, monkeypatch):
+    from django.core.files.storage import default_storage
+    from django.db import connection
+
+    from apps.media_library import ready
+
+    settings.RENDER_PUBLIC = True
+    # Generate a real non-fragmented file, including audio that a loop must drop.
+    source = tmp_path / "input.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-c", "copy", str(source)],
+        input=make_clip(1),
+        check=True,
+        timeout=10,
+    )
+    content = source.read_bytes()
+    source.unlink()
+    incompatible = tmp_path / "other.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-c:v", "mpeg4", str(incompatible)],
+        input=content,
+        check=True,
+        timeout=10,
+    )
+    assert send(admin, incompatible.read_bytes()).status_code == 400
+    incompatible.unlink()
+    assert send(admin, content[: len(content) // 2]).status_code == 400
+    assert send(admin, content + b"x" * 25000000).status_code == 400
+    assert not Media.objects.exists()
+    original = ready.checked_video
+
+    def verify(*args):
+        assert not connection.in_atomic_block
+        return original(*args)
+
+    monkeypatch.setattr(ready, "checked_video", verify)
+    response = send(admin, content)
+    assert response.status_code == 200, response.data
+    asset = Media.objects.get()
+    assert asset.status == "ready"
+    old = {asset.file.name, asset.small.name}
+    with Image.open(asset.small.path) as image:
+        assert image.format == "WEBP"
+    streams = json.loads(
+        subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", asset.file.path],
+            timeout=10,
+        )
+    )["streams"]
+    assert len(streams) == 1 and streams[0]["codec_name"] == "h264"
+    save = default_storage.save
+
+    def interrupted(name, data):
+        result = save(name, data)
+        if name.endswith(".mp4"):
+            raise OSError("Simulated lost acknowledgement")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(default_storage, "save", interrupted)
+        assert send(admin, content, asset=asset).status_code == 503
+    asset.refresh_from_db()
+    assert {asset.file.name, asset.small.name} == old
+    assert {
+        str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file()
+    } == old
+    with monkeypatch.context() as patch:
+
+        def fail(*args):
+            raise RuntimeError("Write aborted")
+
+        patch.setattr("apps.core.views.audit", fail)
+        assert send(admin, content).status_code == 503
+    assert Media.objects.count() == 1
+    assert {
+        str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file()
+    } == old
+    assert send(admin, content, asset=asset).status_code == 200
+    assert all(not default_storage.exists(name) for name in old)

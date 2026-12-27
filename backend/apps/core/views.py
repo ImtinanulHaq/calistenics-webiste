@@ -1,6 +1,8 @@
 import os
 
+from django.conf import settings
 from django.core.cache import cache
+from django.core.files.storage import default_storage
 from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
@@ -17,7 +19,8 @@ from rest_framework.response import Response
 
 from apps.accounts.models import Audit, User
 from apps.accounts.security import audit, ip, limit, password
-from apps.media_library.service import upload
+from apps.media_library.ready import staged
+from apps.media_library.service import upload, validate_usage
 
 from .documents import save_pdf
 from .models import (
@@ -235,6 +238,56 @@ def listing(section):
     ).data
 
 
+def check_media_permissions(r, m):
+    if m and (
+        m.entries.filter(kind__in=["settings", "community", "athletes"]).exists()
+        or m.additional.filter(kind__in=["settings", "community", "athletes"]).exists()
+    ):
+        allowed(r.user, "settings")
+    if m and m.status == "processing" and "upload" in r.FILES:
+        raise ValidationError("Wait for processing.")
+
+
+def publish_upload(r, id):
+    # Prepare with no open write transaction. Recheck permissions, related
+    # entries and replacement version under the row lock just before commit.
+    existing = get_object_or_404(Media, pk=id) if id else None
+    check_media_permissions(r, existing)
+    if r.data.get("permission") != "yes":
+        raise ValidationError("Confirm publication rights and guardian consent.")
+    serializer = Asset(existing, data=r.data, partial=bool(existing))
+    serializer.is_valid(raise_exception=True)
+    candidate = existing or Media()
+    for field, value in serializer.validated_data.items():
+        setattr(candidate, field, value)
+    file = r.FILES["upload"]
+    homepage = r.data.get("homepage_loop") == "yes" or bool(
+        candidate.file and candidate.file.name.endswith(".mp4") and candidate.small
+    )
+    with staged(candidate, file, homepage):
+        with transaction.atomic():
+            if existing:
+                current = get_object_or_404(Media.objects.select_for_update(), pk=id)
+                if (
+                    current.updated != candidate.updated
+                    or current.status == "processing"
+                ):
+                    raise ValidationError("Media changed. Refresh before replacing it.")
+                check_media_permissions(r, current)
+                current.description = candidate.description
+                validate_usage(current, candidate.file.name.endswith(".mp4"), homepage)
+                for name in (current.file.name, current.small.name):
+                    if name:
+                        transaction.on_commit(
+                            lambda key=name: default_storage.delete(key), robust=True
+                        )
+            candidate.status = "ready"
+            candidate.save()
+            audit(r, f"{r.method} media {id or ''}")
+            result = Asset(candidate, context={"admin": True}).data
+    return Response(result)
+
+
 @extend_schema(request=dict, responses=dict)
 @api_view(["GET", "POST", "PATCH", "DELETE"])
 def manage(r, section, id=None):
@@ -253,6 +306,13 @@ def manage(r, section, id=None):
         raise ValidationError("Unknown section.")
     if r.method == "GET":
         return Response(listing(section))
+    if (
+        section == "media"
+        and r.method in ("POST", "PATCH")
+        and getattr(settings, "RENDER_PUBLIC", False)
+        and "upload" in r.FILES
+    ):
+        return publish_upload(r, id)
     with transaction.atomic():
         result = change(r, section, id)
         audit(r, f"{r.method} {section} {id or ''}")
@@ -267,15 +327,7 @@ def change(r, section, id):
         return
     if section == "media":
         m = get_object_or_404(Media.objects.select_for_update(), pk=id) if id else None
-        if m and (
-            m.entries.filter(kind__in=["settings", "community", "athletes"]).exists()
-            or m.additional.filter(
-                kind__in=["settings", "community", "athletes"]
-            ).exists()
-        ):
-            allowed(r.user, "settings")
-        if m and m.status == "processing" and "upload" in r.FILES:
-            raise ValidationError("Wait for processing.")
+        check_media_permissions(r, m)
         if r.method == "DELETE" and m:
             if (
                 m.entries.exists()
@@ -284,8 +336,6 @@ def change(r, section, id):
                 or m.status == "processing"
             ):
                 raise ValidationError("Remove references or wait for processing.")
-            from django.core.files.storage import default_storage
-
             for key in [m.file.name, m.small.name]:
                 if key:
                     transaction.on_commit(
