@@ -55,6 +55,7 @@ class Entry(Record):
     slug = models.SlugField(max_length=100)
     title = models.CharField(max_length=150)
     body = models.TextField(blank=True, max_length=6000)
+    guide = models.TextField(max_length=64000, null=True, blank=True)
     category = models.CharField(max_length=100, blank=True)
     details = models.TextField(blank=True, max_length=4000)
     steps = models.TextField(blank=True, max_length=4000)

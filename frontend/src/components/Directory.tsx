@@ -34,7 +34,8 @@ export function Contacts({ product, athlete }: { product?: Item; athlete?: Item 
             rel="noopener noreferrer"
           >
             <MessageCircle size={18} />
-            {product ? 'Order on ' : ''}WhatsApp
+            {product ? 'Order on ' : ''}WhatsApp{' '}
+            {athlete || product ? '' : '+' + wa.replace(/^(92)(\d{3})(\d+)$/, '$1 $2 $3')}
           </a>
         )}
         {ig && (
@@ -47,8 +48,18 @@ export function Contacts({ product, athlete }: { product?: Item; athlete?: Item 
             Facebook <ArrowUpRight size={17} />
           </a>
         )}
-        {!athlete && !product && mail && (
-          <a className="btn outlineBtn" href={'mailto:' + site.contact}>
+        {!athlete && mail && (
+          <a
+            className="btn outlineBtn"
+            href={
+              'mailto:' +
+              site.contact +
+              '?subject=' +
+              encodeURIComponent(
+                product ? 'Order enquiry · ' + product.title : 'Joining The Cali Crew',
+              )
+            }
+          >
             <Mail size={18} />
             {site.contact}
           </a>

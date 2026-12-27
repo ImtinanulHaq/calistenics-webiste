@@ -85,7 +85,16 @@ def session(r):
 @public_data
 def public_bundle(_version):
     return {
-        "items": list(Content(content().exclude(kind="settings"), many=True).data),
+        "items": list(
+            Content(
+                content()
+                .exclude(kind="settings")
+                .defer("guide")
+                .annotate(has_guide=~Q(guide__isnull=True) & ~Q(guide="")),
+                many=True,
+                context={"summary": True},
+            ).data
+        ),
     }
 
 

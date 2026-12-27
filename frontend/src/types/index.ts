@@ -27,6 +27,8 @@ export type Item = {
   sample: boolean
   price: string
   shortcode: string
+  has_guide?: boolean
+  guide?: string
   has_pdf: boolean
   available: boolean
   slide_order?: string[]

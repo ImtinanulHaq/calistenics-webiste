@@ -65,6 +65,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     with patch("apps.core.seed.store_image", side_effect=processed):
         call_command("seed")
+    if "--catalogue" in sys.argv:
+        call_command("populate_cali_crew", "--update")
     owner = User.objects.create(email="owner@example.test", name="Test", role="owner")
     c = Client()
     c.force_login(owner)
@@ -82,7 +84,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     str(
                         project
                         / (
-                            "e2e/importer.mjs"
+                            "e2e/catalogue.mjs"
+                            if "--catalogue" in sys.argv
+                            else "e2e/importer.mjs"
                             if "--imports" in sys.argv
                             else "e2e/directories.mjs"
                             if "--directories" in sys.argv

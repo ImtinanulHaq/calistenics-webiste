@@ -1573,3 +1573,167 @@ iframe {
     }
   }
 }
+
+/* Editorial guides and training diagrams */
+.crewHero h1 {
+  font-size: clamp(48px, 7vw, 116px);
+}
+.crewHero .action {
+  color: white;
+  margin: 0;
+  min-height: 44px;
+}
+.crewHero .buttons {
+  gap: 14px;
+}
+.crewHero .btn {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 56px;
+}
+.crewHero p {
+  max-width: 37em;
+}
+.crewHero .heroImage:after {
+  background: linear-gradient(90deg, #080e1ce8, #080e1cab 54%, #080e1c33);
+}
+.crewHero .eyebrow {
+  line-height: 1.6;
+}
+.handbook {
+  max-width: 880px;
+  margin: 48px auto;
+  line-height: 1.65;
+}
+.handbook h2 {
+  font-size: clamp(32px, 4vw, 50px);
+  margin-top: 40px;
+}
+.handbook p,
+.handbook li,
+.handbook span {
+  font-size: 16px;
+}
+.handbook details {
+  background: var(--surface);
+  padding: 10px clamp(14px, 2vw, 28px);
+  scroll-margin-top: 110px;
+}
+.handbook summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.handbook summary:after {
+  content: '+';
+  color: var(--link);
+  font-size: 24px;
+}
+.handbook details[open] > summary:after {
+  content: '−';
+}
+.handbook .fact {
+  display: grid;
+  grid-template-columns: 30% 1fr;
+  gap: 12px;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.chapter {
+  scroll-margin-top: 100px;
+}
+.chapter .formDiagram {
+  max-width: 420px;
+  margin: 18px 0;
+}
+#training-rules,
+#nutrition-safety {
+  border-inline-start: 4px solid var(--gold);
+  padding: 4px 24px;
+  background: var(--surface);
+}
+.handbook nav,
+.exerciseSwitch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 18px;
+}
+.handbook nav a,
+.exerciseSwitch button {
+  background: var(--alt);
+  color: var(--link);
+  font-weight: 600;
+  padding: 12px 18px;
+  border-radius: 6px;
+}
+.exerciseSwitch [aria-pressed='true'],
+.handbook nav a:hover {
+  background: var(--primary);
+  color: var(--on);
+}
+.trainingWeek li,
+.crewNames li {
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+}
+.crewNames {
+  list-style: decimal inside;
+  font-size: 20px;
+}
+.crewNames li::marker {
+  color: var(--link);
+  font-weight: bold;
+}
+.formDiagram,
+.crewInitials {
+  border-radius: 6px;
+  width: 100%;
+  aspect-ratio: 1.6;
+}
+.crewInitials {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: #182444;
+  color: #ffbf46;
+  font: 800 clamp(58px, 7vw, 112px) var(--display);
+}
+.thumb .formDiagram,
+.feature .formDiagram {
+  object-fit: contain;
+  filter: none;
+  background: #111a33;
+}
+.contactBlock .btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: 50px;
+  padding-block: 12px;
+}
+@media (max-width: 760px) {
+  .handbook .fact {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .crewHero .heroImage:after {
+    background: linear-gradient(0deg, #090e19ef 40%, #09112477);
+  }
+  .crewHero .heroCopy {
+    padding-top: 110px;
+  }
+  .crewHero .eyebrow {
+    font-size: 11px;
+  }
+  .crewHero .btn {
+    padding-inline: 14px;
+  }
+  .contactBlock .btn {
+    font-size: 14px;
+    padding-inline: 12px;
+  }
+}

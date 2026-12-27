@@ -1,3 +1,4 @@
+import { EntryPicture } from './Illustration'
 import { ContentPlaceholder } from './ContentPlaceholder'
 import { Badges } from './Directory'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -132,15 +133,17 @@ export function EventDate({ item }: { item: Item }) {
 }
 export function MapView({ item }: { item: Item }) {
   const [open, set] = useState(false)
-  const { maps } = useSite()
-  const query = encodeURIComponent(item.category || item.body || item.title)
+  const { maps,location } = useSite()
+  const primary=item.slug==='training-spot' && !item.sample && location
+
+  const query = encodeURIComponent(primary || item.category || item.body || item.title)
   return (
     <article className="panel">
       <div className="thumb">
         <Photo thumbnail asset={item.image_data || item.extra_data[0]} fallback={item.kind} />
       </div>
-      <h3>{item.title}</h3>
-      <p>{item.body}</p>
+      <h3>{primary || item.title}</h3>
+      {!primary && <p>{item.body}</p>}
       <p>{item.details}</p>
       <p>{item.steps}</p>
       {maps &&
@@ -162,7 +165,7 @@ export function MapView({ item }: { item: Item }) {
         ))}{' '}
       <a
         className="action"
-        href={item.link || 'https://www.google.com/maps/search/?api=1&query=' + query}
+        href={(!primary && item.link) || 'https://www.google.com/maps/search/?api=1&query=' + query}
       >
         <MapPin size={18} />
         Open in Google Maps
@@ -226,7 +229,7 @@ export function Collection({ rows }: { rows: Item[] }) {
           const content = (
             <>
               <div className="thumb">
-                <Photo thumbnail asset={x.image_data || x.extra_data[0]} fallback={x.kind} />
+                <EntryPicture item={x} thumbnail />
                 {x.sample && <span>{x.kind === 'shop' ? 'Illustrative image' : 'Sample'}</span>}
               </div>
               <div className="tileText">

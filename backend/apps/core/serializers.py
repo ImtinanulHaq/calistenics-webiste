@@ -46,6 +46,14 @@ class Asset(s.ModelSerializer):
 
 
 class Content(s.ModelSerializer):
+    def get_fields(self):
+        fields = super().get_fields()
+        if self.context.get("summary"):
+            fields.pop("guide")
+        return fields
+
+    has_guide = s.BooleanField(read_only=True)
+
     slide_order = s.ListField(child=s.UUIDField(), required=False, max_length=100)
     image_data = Asset(source="image", read_only=True)
     extra_data = Asset(source="extras", many=True, read_only=True)
@@ -90,6 +98,8 @@ class Content(s.ModelSerializer):
             "video",
             "video_data",
             "has_pdf",
+            "has_guide",
+            "guide",
         ]
         read_only_fields = ["original", "shortcode"]
 

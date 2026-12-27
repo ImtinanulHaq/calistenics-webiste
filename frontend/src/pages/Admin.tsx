@@ -298,12 +298,18 @@ function Editor({
               <label>
                 Calisthenics level
                 <select
-                  required={!row.id || !!row.category}
+                  required={section === 'athletes' && (!row.id || !!row.category)}
                   name="category"
                   defaultValue={row.category || ''}
                 >
                   <option value="">Select level</option>
-                  {['Beginner', 'Intermediate', 'Advanced'].map((v) => (
+                  {[
+                    'Beginner',
+                    'Intermediate',
+                    'Advanced',
+                    'Experienced',
+                    'Professional-level',
+                  ].map((v) => (
                     <option key={v}>{v}</option>
                   ))}
                 </select>
@@ -313,12 +319,7 @@ function Editor({
               <>
                 <label>
                   Unlocked skills · one per line
-                  <textarea
-                    required={!row.id || !!row.steps}
-                    name="steps"
-                    value={skills}
-                    onChange={(e) => unlock(e.target.value)}
-                  />
+                  <textarea name="steps" value={skills} onChange={(e) => unlock(e.target.value)} />
                 </label>
                 <div className="skillTags">
                   {items
@@ -358,6 +359,25 @@ function Editor({
               input('slug', 'Slug · use lowercase letters and hyphens')
             )}
             {input('body', fields[section] || 'Description', 'textarea')}
+            {isPage &&
+              row.slug === 'shop' &&
+              input(
+                'steps',
+                'Empty shop heading and message · separate with a new line',
+                'textarea',
+              )}
+            {(isPage || section === 'programs' || section === 'skills') && (
+              <label>
+                Detailed guide · use ## for headings, ### for expandable entries and | between a
+                label and its text
+                <textarea
+                  name="guide"
+                  rows={row.guide ? 14 : 3}
+                  maxLength={64000}
+                  defaultValue={row.guide || ''}
+                />
+              </label>
+            )}
             {!isPage && !directory && !['settings', 'reels'].includes(section) && (
               <>
                 {input(

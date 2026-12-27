@@ -1,3 +1,5 @@
+import { Diagram } from '../components/Illustration'
+import { Contacts } from '../components/Directory'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowDown, MapPin, ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -5,6 +7,13 @@ import { HomeVisual } from '../components/HomeVisual'
 import { ButtonLink, Collection } from '../components/Common'
 import type { Asset, Item } from '../types'
 import { useSite } from '../services/api'
+const diagrams = new Map([
+  ['bodyweight', 'park'],
+  ['benefits', 'l-sit'],
+  ['start', 'incline'],
+  ['progress', 'muscle-up'],
+  ['participate', 'pull-up'],
+])
 function Hero({ item }: { item: Item }) {
   const { location } = useSite()
   const [index, set] = useState(0)
@@ -13,9 +22,10 @@ function Hero({ item }: { item: Item }) {
     .filter((a): a is Asset => !!a)
     .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
   const active = images.at(index) || images[0]
-  const title = item.title.replace(/\.$/, '').split(' ')
+  const phrase = item.title.includes('. ')
+  const title = item.title.replace(/\.$/, '').split(phrase ? '. ' : ' ')
   return (
-    <section className="hero">
+    <section className={phrase ? 'hero crewHero' : 'hero'}>
       <HomeVisual key={active?.id} asset={active} hero />
       <div className="wrap heroInner">
         <div className="heroCopy">
@@ -25,7 +35,10 @@ function Hero({ item }: { item: Item }) {
           </div>
           <h1>
             {title.length > 1 && (
-              <span className="headlineLine">{title.slice(0, -1).join(' ')}</span>
+              <span className="headlineLine">
+                {title.slice(0, -1).join(phrase ? '. ' : ' ')}
+                {phrase ? '.' : ''}
+              </span>
             )}
             <span className="headlineLine">
               {title.at(-1)}
@@ -47,6 +60,11 @@ function Hero({ item }: { item: Item }) {
             >
               {item.steps || 'Programs'} <ArrowRight size={19} />
             </Link>
+            {phrase && (
+              <Link className="action" to="/skills">
+                Discover Calisthenics Skills <ArrowUpRight size={18} />
+              </Link>
+            )}
           </div>
         </div>
         <div className="heroBase">
@@ -86,7 +104,7 @@ function Hero({ item }: { item: Item }) {
   )
 }
 export default function Home() {
-  const { items } = useSite()
+  const { items, whatsapp, location } = useSite()
   return (
     <>
       {items
@@ -94,6 +112,7 @@ export default function Home() {
         .map((item) => {
           const k = item.slug
           if (k === 'hero') return <Hero key={k} item={item} />
+          const pose = diagrams.get(k)
           const story =
             ['about', 'calisthenics', 'community'].includes(k) ||
             item.image_data ||
@@ -109,27 +128,45 @@ export default function Home() {
               'skills',
               'programs',
             ].includes(k)
-          const rows = items
+          const rows = (k === 'community' ? [] : items)
+            .filter(x=>k!=='shop'||!x.sample||!x.image_data?.slot?.startsWith('shop-'))
             .filter((x) => x.kind === k && (!['skills', 'reels'].includes(k) || x.featured))
             .slice(0, 4)
           if (!story && !rows.length) return null
-          const action = (
-            <Link className="action" to={k === 'activities' ? '/community' : item.link || '/about'}>
-              {k === 'about'
-                ? 'Our story'
-                : k === 'calisthenics'
-                  ? 'Training basics'
-                  : k === 'community'
-                    ? 'Our community'
-                    : 'View ' + k}
-              <ArrowUpRight size={18} />
-            </Link>
-          )
+          const action =
+            k === 'conversation' ? (
+              <Contacts />
+            ) : k === 'locations' && whatsapp ? (
+              <a
+                className="action"
+                href={'https://wa.me/' + whatsapp.replace(/\D/g, '')}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                WhatsApp {whatsapp} <ArrowUpRight size={18} />
+              </a>
+            ) : (
+              <Link
+                className="action"
+                to={k === 'activities' ? '/community' : item.link || '/about'}
+              >
+                {item.details ||
+                  (k === 'about'
+                    ? 'Our story'
+                    : k === 'calisthenics'
+                      ? 'Training basics'
+                      : k === 'community'
+                        ? 'Our community'
+                        : 'View ' + k)}
+                <ArrowUpRight size={18} />
+              </Link>
+            )
           return (
             <section className={'strip ' + k} key={k}>
               <div className="wrap">
-                {story && !rows.length ? (
+                {story && (!rows.length || k === 'locations') ? (
                   <div className="split">
+                    {!item.video_data && !item.image_data && pose && <Diagram pose={pose} />}
                     {(item.video_data || item.image_data) && (
                       <div className="storyVisual">
                         <HomeVisual asset={item.video_data || item.image_data} />
@@ -139,6 +176,11 @@ export default function Home() {
                       <div className="eyebrow">{k === 'about' ? 'About us' : k}</div>
                       <h2>{item.title}</h2>
                       <p>{item.body}</p>
+                      {k === 'locations' && (
+                        <Link className="action" to="/locations">
+                          {location}
+                        </Link>
+                      )}
                       {action}
                     </div>
                   </div>
@@ -156,6 +198,7 @@ export default function Home() {
                         <HomeVisual asset={item.video_data} />
                       </div>
                     )}
+                    {k === 'locations' && <p>{location}</p>}
                     <Collection rows={rows} />
                   </>
                 )}

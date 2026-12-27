@@ -125,20 +125,24 @@ def validate_entry(kind, data, get, instance, *, partial_profile=False):
         # Imports can contain sparse profiles. An existing sparse profile must
         # also remain editable, including when attaching its first photo.
         level = get("category")
-        if level and level not in ("Beginner", "Intermediate", "Advanced"):
+        if level and level not in (
+            "Beginner",
+            "Intermediate",
+            "Advanced",
+            "Experienced",
+            "Professional-level",
+        ):
             raise ValidationError("Choose a training level.")
         if kind == "athletes" and get("image") and get("image").hidden:
             raise ValidationError("Choose a visible picture.")
         if not partial_profile:
-            if not level and (not instance or instance.category):
+            if kind == "athletes" and not level and (not instance or instance.category):
                 raise ValidationError("Choose a training level.")
             if kind == "athletes" and any(
                 not get(k) and (not instance or getattr(instance, k))
-                for k in ("body", "details", "steps", "image")
+                for k in ("body", "details")
             ):
-                raise ValidationError(
-                    "Include a visible picture, introduction, about and unlocked skills."
-                )
+                raise ValidationError("Include an introduction and an about section.")
     if (
         kind == "locations"
         and get("link")

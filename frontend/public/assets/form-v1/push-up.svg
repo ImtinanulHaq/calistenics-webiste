@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" stroke-linecap="round" stroke-linejoin="round">
+<rect width="640" height="400" fill="#111a33"/>
+<path d="M0 80H640M0 160H640M0 240H640M0 320H640M80 0V400M160 0V400M240 0V400M320 0V400M400 0V400M480 0V400M560 0V400" stroke="#203052"/>
+<circle cx="320" cy="200" r="153" fill="#192749" stroke="#33456d" stroke-dasharray="3 6"/>
+<path d="M84 340H556" fill="none" stroke="#adb9d2" stroke-width="8"/>
+<polyline points="296,239 398,274 499,328" fill="none" stroke="#8897bf" stroke-width="18"/><polyline points="296,239 359,261" fill="none" stroke="#6479c0" stroke-width="32"/><polyline points="185,210 184,270 183,330" fill="none" stroke="#8897bf" stroke-width="17"/><circle cx="183" cy="330" r="10" fill="#8897bf"/><polyline points="490,323 499,328 484,328" fill="none" stroke="#8194d1" stroke-width="14"/>
+<polyline points="185,210 135,230" fill="none" stroke="#e4dcca" stroke-width="20"/>
+<circle cx="135" cy="230" r="22" fill="#f4efe3"/>
+<circle cx="117" cy="233" r="6" fill="#f4efe3"/>
+<polyline points="185,210 296,239" fill="none" stroke="#ffc04a" stroke-width="43"/>
+<polyline points="185,210 243,225" fill="none" stroke="#ffc04a" stroke-width="53"/>
+<polyline points="296,239 398,274 499,328" fill="none" stroke="#f4efe3" stroke-width="18"/><polyline points="296,239 359,261" fill="none" stroke="#97b1ff" stroke-width="32"/><polyline points="185,210 184,270 183,330" fill="none" stroke="#f4efe3" stroke-width="17"/><circle cx="183" cy="330" r="10" fill="#f4efe3"/><polyline points="490,323 499,328 484,328" fill="none" stroke="#efad32" stroke-width="14"/>
+<circle cx="185" cy="210" r="8" fill="#f3a522"/>
+<circle cx="296" cy="239" r="7" fill="#182849"/>
+</svg>
