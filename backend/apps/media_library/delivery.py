@@ -4,12 +4,25 @@ import re
 from pathlib import Path
 
 from django.conf import settings
+from django.core.cache.backends.locmem import LocMemCache
 from django.db.models import Exists, OuterRef, Q
 from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_safe
 
 from apps.core.models import Media, live
+
+# Private process memory only. Never cache access decisions, S3 credentials,
+# response headers or video streams. Payload budget <= 32 x 256 KiB.
+images = LocMemCache("published-webp", {"OPTIONS": {"MAX_ENTRIES": 32}})
+
+
+def image_response(body):
+    return HttpResponse(
+        body,
+        content_type="image/webp",
+        headers={"Content-Length": str(len(body)), "Accept-Ranges": "bytes"},
+    )
 
 
 def delivery_url(asset, field):
@@ -40,7 +53,8 @@ def published(request, pk, field, filename):
     if field not in ("file", "small"):
         raise Http404
     records = Media.objects.all()
-    if not request.user.is_authenticated or not request.user.staff:
+    staff = request.user.is_authenticated and request.user.staff
+    if not staff:
         references = live().filter(
             Q(image_id=OuterRef("pk"))
             | Q(video_id=OuterRef("pk"))
@@ -61,9 +75,36 @@ def published(request, pk, field, filename):
     if cloud:
         from botocore.exceptions import BotoCoreError, ClientError
 
+        # Only consult the byte cache after the current visibility, reference
+        # and filename checks. Updated rows always get a new key.
+        cacheable = (
+            not staff
+            and not byte_range
+            and request.method == "GET"
+            and filename.endswith(".webp")
+        )
+        if cacheable:
+            key = f"{pk}:{field}:{filename}:{asset.updated.timestamp()}"
+            cached = images.get(key)
+            if cached is not None:
+                return image_response(cached)
         try:
             obj = source.storage.bucket.Object(source.name)
             data = obj.get(**({"Range": byte_range} if byte_range else {}))
+            if (
+                cacheable
+                and 0 < data["ContentLength"] <= 256 * 1024
+                and "ContentRange" not in data
+            ):
+                stream = data["Body"]
+                try:
+                    body = stream.read()
+                finally:
+                    stream.close()
+                if len(body) != data["ContentLength"]:
+                    return HttpResponse(status=502)
+                images.set(key, body, timeout=300)
+                return image_response(body)
         except ClientError as exc:
             code = exc.response["ResponseMetadata"]["HTTPStatusCode"]
             return HttpResponse(status=code if code in (404, 416) else 502)

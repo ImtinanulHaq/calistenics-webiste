@@ -193,10 +193,13 @@ loop=next(i for i in items if i['kind']=='homepage' and i['slug']=='hero')['vide
 assert loop['file'].startswith('/published-media/')
 poster=get(loop['small'])
 assert poster.status_code==200 and b'WEBP' in poster.content[:16]
+assert get(loop['small']).content==poster.content
+assert get(loop['small'],Range='bytes=0-15').status_code==206
 partial=get(loop['file'],Range='bytes=0-15')
 assert partial.status_code==206 and b'ftyp' in partial.content and len(partial.content)==16
 assert get(loop['file'],Range='bytes=0-1,5-6').status_code==416
 Media.objects.filter(pk=loop['id']).update(hidden=True)
+assert get(loop['small']).status_code==404
 assert get(loop['file']).status_code==404
 print('Persistent poster, video byte ranges, signature isolation and hiding passed')
 for path in ['/','/account','/skills/planche','/community','/api/v1/programs/beginner/pdf/','/api/v1/admin/overview/','/api/v1/content/','/gallery']:

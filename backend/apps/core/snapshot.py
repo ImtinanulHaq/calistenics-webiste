@@ -4,6 +4,7 @@ from functools import lru_cache
 from threading import Lock
 from time import monotonic
 
+from django.conf import settings
 from django.db import connection
 
 
@@ -15,8 +16,13 @@ def revision():
     with connection.cursor() as cursor:
         cursor.execute("SELECT token FROM core_public_revision")
         row = cursor.fetchone()
-    # Refresh well before the 900 second storage signature lifetime.
-    return (row[0], int(monotonic() // 120)) if row else None
+    if not row:
+        return None
+    # Render public serializers emit same-origin paths, never expiring S3
+    # signatures. The database token still invalidates every committed edit.
+    if getattr(settings, "RENDER_PUBLIC", False):
+        return row[0]
+    return (row[0], int(monotonic() // 120))
 
 
 def public_data(build):

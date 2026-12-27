@@ -96,14 +96,32 @@ function Loop({ asset, hero, paused }: { asset: Asset; hero: boolean; paused: bo
 
 export function HomeVisual({ asset, hero = false }: { asset?: Asset; hero?: boolean }) {
   const [paused, setPaused] = useState(false)
+  const frame = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(() => hero || !('IntersectionObserver' in window))
   const loop = asset?.file.split('?')[0].endsWith('.mp4')
+  // The story frame has a fixed CSS height. Keep distant photos out of
+  // the browser's extended lazy-loading range while the hero is loading.
+  useEffect(() => {
+    if (near || loop || !frame.current) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          observer.disconnect()
+          setNear(true)
+        }
+      },
+      { rootMargin: '400px 0px' },
+    )
+    observer.observe(frame.current)
+    return () => observer.disconnect()
+  }, [near, loop])
   return (
     <>
-      <div className={hero ? 'heroImage' : 'storyPhoto'}>
+      <div ref={frame} className={hero ? 'heroImage' : 'storyPhoto'}>
         {asset && loop ? (
           <Loop key={asset.file} asset={asset} paused={paused} hero={hero} />
         ) : (
-          <Photo asset={asset} hero={hero} />
+          near && <Photo asset={asset} hero={hero} />
         )}
       </div>
       {loop && (
