@@ -35,7 +35,7 @@ export function Diagram({ pose, label }: { pose: string; label?: string }) {
 }
 export function EntryPicture({ item, thumbnail = false }: { item: Item; thumbnail?: boolean }) {
   const asset = item.image_data || (thumbnail ? item.extra_data[0] : undefined)
-  if (item.kind === 'athletes' && !asset && !item.extra_data.length) {
+  if (item.kind === 'athletes' && item.body && item.details && !asset && !item.extra_data.length) {
     return (
       <div className="crewInitials" aria-hidden="true">
         {item.title
