@@ -15,6 +15,7 @@ from apps.accounts.security import ip, limit, password
 from apps.accounts.services import auth
 from apps.core.services import profile
 
+from . import devices
 from .journal import check, save, today
 
 
@@ -84,6 +85,34 @@ def access(r, action):
         r.user.pk
     ):
         raise PermissionDenied()
+    if r.user.is_authenticated:
+        devices.active(r)
+    if verified(r) and action == "devices":
+        records = devices.valid(r.user)
+        if r.method == "GET":
+            return Response(
+                [
+                    dict(
+                        id=d.pk,
+                        label=d.label,
+                        created=d.created,
+                        last=d.last_used,
+                        expires=d.expires,
+                        current=str(d.pk) == r.session.get("trusted_device"),
+                    )
+                    for d in records.order_by("-last_used")
+                ]
+            )
+        if not isinstance(r.data, dict):
+            raise ValidationError("Choose a remembered device.")
+        pk = str(s.UUIDField().run_validation(r.data.get("id")))
+        records.filter(pk=pk).delete()
+        current = r.session.get("trusted_device") == pk
+        response = Response({"current": current})
+        if current:
+            response.delete_cookie(devices.cookie(r.user), path=devices.PATH)
+            devices.active(r)
+        return response
     if r.method == "GET" and action == "session":
         get_token(r)
         return Response(
@@ -112,5 +141,14 @@ def access(r, action):
     private = {"password", "email", "verify", "resend", "logout", "revoke", "delete"}
     if action not in (private if verified(r) else public):
         raise PermissionDenied()
+    was_verified = verified(r)
     result = auth(r, action)
-    return Response(result, 400 if "error" in result else 200)
+    response = Response(result, 400 if "error" in result else 200)
+    if (
+        action == "verify"
+        and not was_verified
+        and result.get("next") == "account"
+        and r.data.get("remember") is True
+    ):
+        devices.remember(r._request, response)
+    return response

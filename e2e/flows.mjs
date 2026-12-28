@@ -37,7 +37,7 @@ const click = (name) =>
   page.getByRole("button", { name, exact: true }).first().click();
 const mail = "http://127.0.0.1:8025/api/v1";
 const seen = new Set();
-async function otp(email) {
+async function otp(email, remember = false) {
   await page.waitForURL((url) =>
     ["/verify-otp", "/performance-hub/sign-in"].includes(url.pathname),
   );
@@ -55,6 +55,7 @@ async function otp(email) {
         r.json(),
       );
       await fill("code", body.Text.match(/\b\d{6}\b/)[0]);
+      if (remember) await page.getByLabel("Remember this device").check();
       await click("Verify code");
       return;
     }
@@ -137,7 +138,7 @@ try {
   await fill("email", member);
   await fill("password", pwd);
   await click("Sign in");
-  await otp(member);
+  await otp(member, true);
   await page.waitForURL("**/performance-hub");
   const cookie = (await page.context().cookies()).find(
     (c) => c.name === "crew_hub",
@@ -168,6 +169,12 @@ try {
   }
   await click("AI Coach");
   await expect(page.getByRole("dialog", { name: "AI Coach" })).toBeVisible();
+  for (const size of ["Compact", "Large", "Maximize", "Default"]) {
+    await click(size);
+    await expect(
+      page.getByRole("dialog", { name: "AI Coach" }),
+    ).toHaveAttribute("data-size", size);
+  }
   await click("Minimize coach");
   await click("Profile");
   await expect(page.getByText("Pakistan", { exact: true })).toBeVisible();
@@ -220,6 +227,12 @@ try {
   await page.getByLabel("Program name").fill("Strength");
   await click("+ Add exercise");
   await page.getByLabel("Exercise", { exact: true }).fill("Row");
+  for (let day = 1; day < 7; day++) {
+    await page.locator(".weekPicker button").nth(day).click();
+    await click("+ Add exercise");
+    await page.getByLabel("Exercise", { exact: true }).fill("Row " + day);
+    await page.getByLabel("Reps per set").fill("5");
+  }
   await click("Save record");
   await saved();
   await page.setViewportSize({ width: 320, height: 640 });
@@ -229,6 +242,7 @@ try {
     "Body",
     "Profile",
     "Recommendations",
+    "Help",
     "Workout",
   ]) {
     await click(section);
@@ -245,6 +259,15 @@ try {
   await click("Sign out");
   await page.waitForURL("**/performance-hub/sign-in");
   expect((await page.request.get("/api/v1/hub/summary/")).status()).toBe(403);
+  await fill("email", member);
+  await fill("password", pwd);
+  await click("Sign in");
+  await page.waitForURL("**/performance-hub");
+  await click("Profile");
+  await page.getByText("Account settings & trusted sessions").click();
+  await click("Forget device");
+  await page.waitForURL("**/performance-hub/sign-in");
+  console.log("remembered password sign-in and device revocation passed");
   await page.goto("/account");
   await click("Sign out");
   await page.waitForURL("**/login");

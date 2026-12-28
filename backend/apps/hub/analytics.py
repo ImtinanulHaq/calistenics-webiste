@@ -1,6 +1,7 @@
 from collections import Counter, defaultdict
 from datetime import date
 
+from .breakdown import Breakdown
 from .journal import DAY, between, today
 from .models import Record
 
@@ -62,6 +63,7 @@ def report(user, start, end):
     skips = Counter()
     days = set()
     scheduled = scheduled_sessions(plans, start, end)
+    detail = Breakdown(plans, scheduled, start)
     for _, due_day in scheduled:
         daily[str(due_day)]["Scheduled"] += 1
     counts["Scheduled"] = len(scheduled)
@@ -88,13 +90,27 @@ def report(user, start, end):
                 point("Body · " + key, d.get(key))
         if r.kind == "practice":
             skill = skills[r.parent_id]
+            ladder = [
+                x.strip().casefold()
+                for x in skill.get("ladder", "").splitlines()
+                if x.strip()
+            ]
+            if d["stage"].casefold() in ladder:
+                point(
+                    "Progression · "
+                    + skill["name"]
+                    + " · practice step on current ladder",
+                    ladder.index(d["stage"].casefold()) + 1,
+                )
+            detail.practice(r, skill["name"])
             events[day].append("Skill · " + skill["name"])
             counts["Practices"] += 1
             daily[day]["Skill practices"] += 1
             counts["Successful attempts"] += d.get("success", 0)
             counts["Attempts"] += d.get("attempts", 0)
             counts["Misses"] += d.get("falls", 0)
-            counts["Hold seconds"] += d.get("total", d.get("seconds", 0))
+            if "total" in d:
+                counts["Hold seconds"] += d["total"]
             recent.setdefault(skill["name"], []).append((day, d))
             for key in ["seconds", "total", "reps", "success", "kg", "attempts"]:
                 point(
@@ -106,6 +122,7 @@ def report(user, start, end):
         if r.kind != "workout":
             continue
         state = status(d)
+        detail.workout(r, state, (r.parent_id, r.day) in scheduled)
         events[day].append(("Custom · " if d["custom"] else "") + state)
         counts[state] += 1
         daily[day][state] += 1
@@ -143,8 +160,17 @@ def report(user, start, end):
                 if "kg" in e:
                     daily[day]["Added kg × reps"] += round(reps * e["kg"], 2)
             counts["Added kg × reps"] += round(reps * e.get("kg", 0), 2)
-            for key in ("reps", "kg", "seconds", "sets"):
-                point("Exercise · " + name + " · " + key, e.get(key))
+            metrics = {
+                key: e[key] for key in ("reps", "kg", "seconds", "sets") if key in e
+            }
+            if "reps" in e and "sets" in e:
+                metrics["total reps"] = reps
+                if "kg" in e:
+                    metrics["added kg × reps"] = round(reps * e["kg"], 2)
+            for key, value in metrics.items():
+                point("Exercise · " + name + " · " + key, value)
+                if r.parent_id:
+                    detail.metrics[r.parent_id][name + " · " + key].append(value)
     for _, day in scheduled:
         label = "Missed" if day < today() else "Due"
         events[str(day)].append(label)
@@ -163,6 +189,18 @@ def report(user, start, end):
             break
         day -= DAY
     counts["Streak"] = streak
+    run = 0
+    counts["Longest streak"] = 0
+    for label, values in sorted(events.items()):
+        if date.fromisoformat(label) in days:
+            run += 1
+            counts["Longest streak"] = max(run, counts["Longest streak"])
+        elif any(
+            v.endswith(("Skipped", "Partial", "Missed"))
+            or (label < str(today()) and v.endswith("Pending"))
+            for v in values
+        ):
+            run = 0
     if counts["Scheduled"]:
         counts["Plan completion %"] = round(
             100 * counts["Plan completions"] / counts["Scheduled"]
@@ -184,15 +222,50 @@ def report(user, start, end):
             )
         for key, value in metrics.items():
             series["Daily · " + key].append([day, value])
-    for week, n in weeks.items():
-        series["Weekly · sessions"].append([max(str(start), week), n])
     for month, dates in months.items():
         series["Monthly · training days"].append([max(str(start), month), len(dates)])
+    breakdown = detail.finish(daily, meals, skills, series)
     trends = {k: trend(v) for k, v in series.items()}
     profile = rows.filter(kind="profile").first()
     p = profile.data if profile else {}
-    advice = recommend(p, counts, recent, skips, meals, user.age)
+    targets = {key: p[key] for key in detail.units if p.get(key)}
+    insights = []
+    if weeks:
+        peak, n = weeks.most_common(1)[0]
+        insights.append(
+            f"Your busiest week started {peak} with {n} sessions. Boundary weeks may be partial."
+        )
+        if len(weeks) > 1:
+            prev, last = list(weeks.values())[-2:]
+            insights.append(
+                f"Your last two active weeks had {prev} and {last} sessions."
+            )
+    for label, t in trends.items():
+        if (
+            label.startswith(("Exercise · ", "Skill · ", "Body · "))
+            and len(t["points"]) > 1
+            and not label.endswith(("sets", "total reps", "kg × reps"))
+        ):
+            direction = (
+                "rose"
+                if t["current"] > t["first"]
+                else "fell"
+                if t["current"] < t["first"]
+                else "held steady"
+            )
+            insights.append(f"{label} {direction} ({t['first']} → {t['current']}).")
+    if p.get("target_weight") and (weight := trends.get("Body · kg")):
+        insights.append(
+            f"Your last logged weight is {abs(weight['current'] - p['target_weight']):.1f} kg from your profile goal."
+        )
+    advice = guidance(
+        user, start, end, p, counts, recent, skips, meals, trends, breakdown["programs"]
+    )
+
     return dict(
+        **breakdown,
+        targets=targets,
+        insights=insights,
         goals=p.get("goals", []),
         counts=counts,
         calendar=events,
@@ -203,16 +276,48 @@ def report(user, start, end):
     )
 
 
-def recommend(p, c, recent, skips, meals, age):
+def guidance(user, start, end, p, c, recent, skips, meals, trends, programs):
+    # Keep private suggestions process-local. Changes to the inputs invalidate them.
+    from django.core.cache.backends.locmem import LocMemCache
+
+    from apps.accounts.security import digest
+
+    cache = LocMemCache(
+        "hub-guidance", {"TIMEOUT": 300, "OPTIONS": {"MAX_ENTRIES": 128}}
+    )
+    signature = digest(
+        str(
+            (
+                user.pk,
+                user.age,
+                start,
+                end,
+                {k: v for k, v in p.items() if k != "avatar"},
+                c,
+                recent,
+                skips,
+                meals,
+                trends,
+                programs,
+            )
+        )
+    )
+    return cache.get_or_set(
+        signature,
+        lambda: recommend(p, c, recent, skips, meals, user.age, trends, programs),
+    )
+
+
+def recommend(p, c, recent, skips, meals, age, trends, programs):
     notes = {}
     if c["Missed"] or skips:
         example = skips.most_common(1)[0][0] if skips else "your next session"
         notes["Training"] = (
-            f"{c['Missed']} missed sessions and {sum(skips.values())} skipped exercises. Check what got in the way of {example}. Shorten the next two sessions or use an easier variation and compare completion."
+            f"{c['Missed']} missed sessions and {sum(skips.values())} skipped exercises. Review {example}. Recovery or a busy week may explain the gap. Consider rest or a shorter option at your next session and compare how manageable it feels."
         )
     elif c["Sessions"]:
         notes["Training"] = (
-            f"{c['Sessions']} sessions logged at {p.get('level', 'your current level')}. Repeat the same targets twice with clean form before adding one rep. Compare like variations."
+            f"{c['Sessions']} sessions logged at {p.get('level', 'your current level')}. For a reliable comparison, repeat a comfortable target on two separate days with the same rest. Check form before increasing difficulty."
         )
     else:
         notes["Training"] = (
@@ -228,15 +333,13 @@ def recommend(p, c, recent, skips, meals, age):
         notes["Recovery"] = (
             f"You reported {p['sleep']} hours of sleep. Keep the next session light and compare performance after better rest."
         )
-    else:
-        notes["Recovery"] = (
-            "Keep recovery days between hard sessions. Record sleep and discomfort to help interpret changes in performance."
-        )
-    for name, log in recent.items():
+
+    for name, log in sorted(recent.items(), key=lambda x: x[1][-1][0], reverse=True)[
+        :2
+    ]:
         stage = log[-1][1]["stage"]
-        values = [
-            d.get("seconds", d.get("reps")) for _, d in log if d["stage"] == stage
-        ]
+        measure = "seconds" if "seconds" in log[-1][1] else "reps"
+        values = [d.get(measure) for _, d in log if d["stage"] == stage]
         values = [x for x in values if x is not None]
         controlled = (
             len(
@@ -270,6 +373,59 @@ def recommend(p, c, recent, skips, meals, age):
         if not age or age < 18
         else "Compare meals across a full week. Include protein such as lentils, eggs or yogurt with meals, drink water regularly and pair carbohydrate with protein after training."
     )
+    for name, t in trends.items():
+        if (
+            name.startswith("Exercise · ")
+            and name.endswith((" · reps", " · seconds"))
+            and len({x[0] for x in t["points"]}) >= 2
+        ):
+            notes["Technique"] = (
+                f"{name} went from {t['first']} to {t['current']}. Different rest intervals can mask changes. Repeat the variation at the same rest for two sessions and compare clean efforts."
+            )
+            break
+    for plan in programs:
+        if plan["partial"] or plan["skipped"]:
+            notes["Schedule"] = (
+                f"{plan['name']} has {plan['partial']} partial and {plan['skipped']} skipped sessions. A time mismatch can break a routine. Review one day this week for a shorter option or rest. Compare next week's completion."
+            )
+            break
+    if p.get("target_weight") and (weight := trends.get("Body · kg")):
+        notes["Body goal"] = (
+            f"Your latest weight in this range is {weight['current']} kg against a {p['target_weight']} kg goal. Single readings vary. Compare weekly measurements under similar conditions before interpreting the trend."
+        )
+    if age and age >= 18:
+        checks = []
+        for key, unit in (
+            ("protein", "g"),
+            ("water", "ml"),
+            ("calories", "kcal"),
+            ("carbs", "g"),
+            ("fat", "g"),
+        ):
+            values = [m[key] for m in meals.values() if key in m]
+            if values and p.get(key):
+                checks.append(
+                    f"{key} averaged {sum(values) / len(values):.1f} {unit} on {len(values)} logged days against your {p[key]} {unit} goal"
+                )
+        context = []
+        if "Body · kg" in trends:
+            context.append(str(trends["Body · kg"]["current"]) + " kg")
+        for key in ["activity", "diet", "budget"]:
+            if p.get(key):
+                context.append(p[key][:70])
+        if p.get("frequency"):
+            context.append(str(p["frequency"]) + " training days/week")
+        if p.get("goals"):
+            context.append(p["goals"][0]["name"])
+        if checks or context:
+            notes["Nutrition"] = (
+                ". ".join(checks[:2] or [f"{len(meals)} days logged"])
+                + ". Partial logs can understate intake. "
+                + ("Plan around " + ", ".join(context) + ". " if context else "")
+                + "Record portions and drinks for seven days including recovery days, then compare complete days against your own goals."
+            )
+    if "Recovery" in notes:
+        notes = {"Recovery": notes.pop("Recovery"), **notes}
     return notes
 
 

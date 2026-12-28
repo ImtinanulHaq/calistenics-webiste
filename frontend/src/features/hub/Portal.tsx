@@ -147,9 +147,13 @@ function Access({ register }: { register: boolean }) {
         })
         nav(signin, { replace: true, state: { created: true } })
       } else if (action === 'verify') {
-        await access('verify', { code: new FormData(form).get('code') })
+        await access('verify', {
+          code: new FormData(form).get('code'),
+          remember: new FormData(form).has('remember'),
+        })
       } else {
-        await api('hub/auth/' + action, action === 'login' ? identity : {})
+        const result = await access(action, action === 'login' ? identity : {})
+        if (result.next === 'account') return
         change({})
         verify(true)
         tick(60)
@@ -202,17 +206,26 @@ function Access({ register }: { register: boolean }) {
           }}
         >
           {otp ? (
-            <label>
-              Verification code
-              <input
-                autoComplete="one-time-code"
-                required
-                inputMode="numeric"
-                name="code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-              />
-            </label>
+            <>
+              <label>
+                Verification code
+                <input
+                  autoComplete="one-time-code"
+                  required
+                  inputMode="numeric"
+                  name="code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                />
+              </label>
+              <label>
+                <input type="checkbox" name="remember" /> Remember this device
+              </label>
+              <small>
+                Skip email codes for 90 days, even after sign out. Only use this on a private
+                device.
+              </small>
+            </>
           ) : step === 0 ? (
             <>
               {register && (

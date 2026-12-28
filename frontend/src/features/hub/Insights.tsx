@@ -1,3 +1,4 @@
+import { Breakdown, Nutrition } from './Breakdown'
 import { Charts } from './Charts'
 import { useState } from 'react'
 import { monthStart, add, useHub, type Report, type Row } from './model'
@@ -18,11 +19,13 @@ export function History({
   edit,
   remove,
   records,
+  reuse,
 }: {
   range: string
   edit: (r: Row) => void
   remove: (id: string) => void
   records: Row[]
+  reuse?: (r: Row) => void
 }) {
   const [page, set] = useState(0)
   const { data, error } = useHub<Row[]>('history?' + range + '&page=' + page)
@@ -53,6 +56,9 @@ export function History({
           )}
           {r.kind !== 'revision' && (
             <>
+              {r.kind === 'meal' && reuse && (
+                <button onClick={() => reuse(r)}>Use for today</button>
+              )}
               <button onClick={() => edit(r)}>Edit entry</button>{' '}
               <button onClick={() => remove(r.id)}>Delete entry</button>
             </>
@@ -120,6 +126,7 @@ export function Insights({
         <p>{error?.message || 'Calculating…'}</p>
       ) : (
         <>
+          {nutrition && <Nutrition report={r} start={start} end={end} />}
           {training && (
             <>
               <h2>Training report</h2>
@@ -128,6 +135,7 @@ export function Insights({
                 completion counts fully completed scheduled sessions.
               </p>
               <Charts key={range} report={r} start={start} end={end} />
+              <Breakdown report={r} />
               <Stats counts={r.counts} />
               <h3>Goals</h3>
               {r.goals.map((g, i) => (

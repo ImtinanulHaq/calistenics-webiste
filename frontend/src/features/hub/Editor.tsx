@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSite } from '../../services/api'
+import { Portion } from './Portion'
 import { days, duration, levels, type Row, type Values } from './model'
 
 type Field = [string, string, (string | string[])?]
@@ -26,6 +27,8 @@ const forms = new Map<string, Field[]>([
     'meal',
     [
       ['name', 'Meal'],
+      ['time', 'Meal time', 'time'],
+      ['quantity', 'Quantity or serving size'],
       ['foods', 'Food items', 'textarea'],
       ['calories', 'Estimated kcal', 'number'],
       ['protein', 'Protein (g)', 'number'],
@@ -51,6 +54,7 @@ const forms = new Map<string, Field[]>([
     [
       ['name', 'Skill'],
       ['mode', 'Measure', ['Static', 'Dynamic', 'Balance']],
+      ['ladder', 'Progression ladder · one step per line', 'textarea'],
       ['stage', 'Current progression'],
       ['target', 'Target progression'],
       ['baseline', 'Starting seconds or reps', 'number'],
@@ -102,6 +106,13 @@ export const steps: Field[][] = [
     ['limitations', 'Injuries, pain, limitations or recovery concerns', 'textarea'],
     ['sleep', 'Hours of sleep', 'number'],
     ['activity', 'Daily activity level'],
+    ['diet', 'Food preferences, restrictions & availability'],
+    ['budget', 'Meal budget'],
+    ['calories', 'Daily energy goal (kcal)', 'number'],
+    ['protein', 'Daily protein goal (g)', 'number'],
+    ['carbs', 'Daily carbohydrate goal (g)', 'number'],
+    ['fat', 'Daily fat goal (g)', 'number'],
+    ['water', 'Daily water goal (ml)', 'number'],
     [
       'ai',
       'Allow AI Coach to send my questions, recent chat and relevant training summaries to Groq',
@@ -181,6 +192,8 @@ export function Editor({
 }) {
   const [item, set] = useState(row),
     [step, next] = useState(0)
+  const [weekday, selectDay] = useState(Number(row.data.schedule?.[0]?.weekday ?? 0))
+  const [period, choose] = useState('')
   const { user } = useSite()
   const { data: d, day, kind } = item
   const profile = kind === 'profile',
@@ -189,6 +202,13 @@ export function Editor({
   const change = (v: Values) => set({ ...item, data: v })
   const key = profile ? 'goals' : plan ? 'schedule' : 'exercises'
   const list = (profile ? d.goals : plan ? d.schedule : d.exercises) || []
+  const indices = list.flatMap((x, i) => (Number(x.weekday) === weekday ? [i] : []))
+  function move(i: number, j: number) {
+    const copy = list.slice()
+    const [removed] = copy.splice(i, 1)
+    copy.splice(j, 0, removed)
+    replace(copy)
+  }
   function replace(entries: Values[]) {
     set({ ...item, data: { ...d, [key]: entries } })
   }
@@ -197,6 +217,7 @@ export function Editor({
     if (mode === 'Dynamic') fields.push(...performance)
     else
       fields.push(
+        ['sets', 'Sets', 'number'],
         ['seconds', 'Best hold (seconds)', 'number'],
         ['total', 'Total hold (seconds)', 'number'],
       )
@@ -214,6 +235,13 @@ export function Editor({
         if (profile && step < 2) {
           next(step + 1)
           return
+        }
+        if (plan) {
+          const invalid = list.find((x) => !String(x.name || '').trim())
+          if (invalid) {
+            selectDay(Number(invalid.weekday))
+            return
+          }
         }
         save(item)
       }}
@@ -286,10 +314,31 @@ export function Editor({
               required
               type="date"
               value={day}
-              disabled={!!row.version && (plan || work)}
-              onChange={(e) => set({ ...item, day: e.target.value })}
+              disabled={(!!row.version && (plan || work)) || (work && !!row.parent)}
+              onChange={(e) => {
+                const value = e.target.value
+                set({
+                  ...item,
+                  day: value,
+                  data: plan && period && value ? { ...d, end: duration(value, period) } : d,
+                })
+              }}
             />
           </label>
+          {kind === 'meal' && <Portion values={d as Values} change={change} />}
+          {kind === 'skill' && (
+            <>
+              <p>
+                Choose a variation you can repeat with control. Log attempts before advancing
+                manually.
+              </p>
+              <datalist id="stages">
+                {d.ladder?.split('\n').map((x, i) => (
+                  <option key={i} value={x} />
+                ))}
+              </datalist>
+            </>
+          )}
           <Fields fields={fields} values={d as Values} change={change} />
           {plan && (
             <>
@@ -297,8 +346,9 @@ export function Editor({
                 Duration
                 <select
                   disabled={!day}
-                  defaultValue=""
+                  value={period}
                   onChange={(e) => {
+                    choose(e.target.value)
                     if (e.target.value)
                       set({ ...item, data: { ...d, end: duration(day, e.target.value) } })
                   }}
@@ -318,13 +368,47 @@ export function Editor({
                   min={row.version ? row.data.end : day}
                   required
                   value={d.end || ''}
-                  onChange={(e) => set({ ...item, data: { ...d, end: e.target.value } })}
+                  onChange={(e) => {
+                    choose('')
+                    set({ ...item, data: { ...d, end: e.target.value } })
+                  }}
                 />
               </label>
               <p>
                 Days without movements are recovery days.{' '}
-                {new Set(list.map((x) => String(x.weekday))).size} training days per week.
+                {new Set(list.map((x) => String(x.weekday))).size} training days per week. Select a
+                day to build its routine.
               </p>
+              <div className="weekPicker">
+                {days.map((name, i) => {
+                  const count = list.filter((x) => Number(x.weekday) === i).length
+                  return (
+                    <button
+                      type="button"
+                      key={name}
+                      aria-pressed={i === weekday}
+                      onClick={() => selectDay(i)}
+                    >
+                      {name}
+                      <small>{count ? count + ' moves' : 'Rest'}</small>
+                    </button>
+                  )
+                })}
+              </div>
+              <h3>{days.at(weekday)}</h3>
+              {indices.length ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm('Remove this day’s exercises from the draft?'))
+                      replace(list.filter((x) => Number(x.weekday) !== weekday))
+                  }}
+                >
+                  Make rest day
+                </button>
+              ) : (
+                <p>Recovery day. Add an exercise to train here.</p>
+              )}
             </>
           )}
         </>
@@ -332,6 +416,8 @@ export function Editor({
       {((profile && step === 1) || plan || (work && !d.rest)) && (
         <>
           {list.map((v, i) => {
+            if (plan && Number(v.weekday) !== weekday) return null
+            const position = indices.indexOf(i)
             const update = (x: Values) => replace(list.map((a, j) => (i === j ? x : a)))
             const f: Field[] = profile
               ? [
@@ -343,7 +429,6 @@ export function Editor({
                 ]
               : plan
                 ? [
-                    ['weekday', 'Day', days],
                     ['category', 'Category'],
                     ['name', 'Exercise'],
                     ['prescription', 'Target'],
@@ -368,8 +453,27 @@ export function Editor({
             return (
               <fieldset key={i}>
                 <legend>
-                  {profile ? 'Goal' : v.name || 'Exercise'} · {i + 1}
+                  {profile ? 'Goal' : v.name || 'Exercise'} · {plan ? position + 1 : i + 1}
                 </legend>
+                {plan && !v.name && <small>Enter an exercise name before saving.</small>}
+                {plan && (
+                  <div className="hubActions">
+                    <button
+                      type="button"
+                      disabled={!position}
+                      onClick={() => move(i, indices.at(position - 1)!)}
+                    >
+                      Move up
+                    </button>
+                    <button
+                      type="button"
+                      disabled={position === indices.length - 1}
+                      onClick={() => move(i, indices.at(position + 1)!)}
+                    >
+                      Move down
+                    </button>
+                  </div>
+                )}
                 {work && (
                   <>
                     <p>
@@ -403,7 +507,7 @@ export function Editor({
               onClick={() =>
                 replace([
                   ...list,
-                  profile ? { priority: 'Medium' } : plan ? { weekday: 0 } : { status: 'Pending' },
+                  profile ? { priority: 'Medium' } : plan ? { weekday } : { status: 'Pending' },
                 ])
               }
             >

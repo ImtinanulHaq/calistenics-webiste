@@ -19,3 +19,18 @@ test('CMS movements follow the schedule and respect pauses', () => {
   expect(scheduled(plan, '2026-12-28')).toHaveLength(0)
   expect(scheduled(plan, '2027-01-04')).toHaveLength(2)
 })
+
+import { portion } from './Portion'
+test('add edible weights to an existing meal without changing manual entries', () => {
+  const meal = { protein: 2, water: 100 }
+  expect(portion(meal, '168935', 150)).toMatchObject({ calories: 195, water: 100, protein: 6.04 })
+  expect(portion(meal, '168935', 0)).toBe(meal)
+})
+test('all weekdays recur across a year boundary', () => {
+  const plan = draft('plan', '2026-12-28', {
+    end: '2027-01-10',
+    schedule: Array.from({ length: 7 }, (_, weekday) => ({ weekday, name: 'Day ' + weekday })),
+  })
+  for (let i = 1; i <= 7; i++) expect(scheduled(plan, '2027-01-0' + i)[0].weekday).toBe((i + 3) % 7)
+  expect(scheduled(plan, '2027-01-11')).toEqual([])
+})

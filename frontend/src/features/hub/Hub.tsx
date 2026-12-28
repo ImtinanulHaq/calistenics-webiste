@@ -18,6 +18,20 @@ import { Editor } from './Editor'
 import { Insights, History } from './Insights'
 import { Portal } from './Portal'
 import { Dashboard, Profile } from './Profile'
+import { SkillWeek } from './Breakdown'
+import { Help } from './Help'
+import {
+  CircleHelp,
+  CalendarDays,
+  Dumbbell,
+  Activity,
+  ChartNoAxesCombined,
+  UserRound,
+  Apple,
+  Lightbulb,
+  ClipboardList,
+  Scale,
+} from 'lucide-react'
 import { Coach } from './Coach'
 import './hub.css'
 
@@ -31,6 +45,19 @@ const tabs = [
   'Nutrition',
   'Body',
   'Profile',
+  'Help',
+]
+const icons = [
+  Activity,
+  ClipboardList,
+  Dumbbell,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Lightbulb,
+  Apple,
+  Scale,
+  UserRound,
+  CircleHelp,
 ]
 function HubTitle() {
   const page = useSite().items.find((x) => x.kind === 'pages' && x.slug === 'performance-hub')
@@ -83,6 +110,7 @@ function Workspace({ today, records, ai }: Summary) {
     tracks = records.filter((x) => x.kind === 'skill')
   const range = 'start=' + day + '&end=' + day
   const daily = useHub<Row[]>('history?kind=workout&' + range)
+  const splits = useHub<Record<string, import('./model').Values[]>>('splits?' + range, day < today)
   const recent = useHub<Report>('report')
   const parent = records.find((x) => x.id === entry?.parent)
   function reset() {
@@ -144,6 +172,7 @@ function Workspace({ today, records, ai }: Summary) {
     return (
       <History
         key={filter}
+        reuse={(r) => edit(draft('meal', today, { ...r.data, time: undefined }))}
         range={filter}
         edit={edit}
         remove={(id) => remove('entry?id=' + id)}
@@ -191,12 +220,17 @@ function Workspace({ today, records, ai }: Summary) {
         today,
         {
           name,
-          mode: /handstand/i.test(name)
+          ladder: /^planche$/i.test(name)
+            ? 'Planche lean\nFrog stand\nTuck planche\nAdvanced tuck planche\nStraddle planche\nFull planche'
+            : item?.steps.slice(0, 3000),
+          mode: /handstand$/i.test(name)
             ? 'Balance'
             : /muscle|push|pull|squat|dip/i.test(name)
               ? 'Dynamic'
               : 'Static',
-          stage: item?.steps.split('\n')[0]?.slice(0, 120),
+          stage: /^planche$/i.test(name)
+            ? 'Planche lean'
+            : item?.steps.split('\n')[0]?.slice(0, 120),
         },
         undefined,
         item?.id,
@@ -230,11 +264,13 @@ function Workspace({ today, records, ai }: Summary) {
               </select>
             </label>
           )}
-          <datalist id="stages">
-            {source?.steps.split('\n').map((x, i) => (
-              <option value={x} key={i} />
-            ))}
-          </datalist>
+          {entry.kind !== 'skill' && (
+            <datalist id="stages">
+              {(parent?.data.ladder || source?.steps)?.split('\n').map((x, i) => (
+                <option value={x} key={i} />
+              ))}
+            </datalist>
+          )}
           <datalist id="exercises">
             {items
               .filter((i) => i.kind === 'movements')
@@ -268,12 +304,16 @@ function Workspace({ today, records, ai }: Summary) {
       ) : (
         <>
           <div className="hubActions hubTabs" aria-label="Training sections">
-            {tabs.map((x) => (
-              <button key={x} aria-pressed={x === view} onClick={() => go(x)}>
-                {x}
-              </button>
-            ))}
+            {tabs.map((x, i) => {
+              const Icon = icons.at(i)!
+              return (
+                <button key={x} aria-pressed={x === view} onClick={() => go(x)}>
+                  <Icon aria-hidden size={16} /> {x}
+                </button>
+              )
+            })}
           </div>
+          {view === 'Help' && <Help go={go} />}
           <p role="status">{message}</p>
           {overview && (
             <>
@@ -300,6 +340,16 @@ function Workspace({ today, records, ai }: Summary) {
                 <button onClick={() => edit(draft('body', today))}>Log weight</button>
                 <button onClick={() => edit(draft('meal', today))}>Log meal</button>
               </div>
+              {!plans.length && (
+                <article>
+                  <h3>Start your first week</h3>
+                  <p>
+                    Set a goal in Profile, choose a program and open Workout to record what you did.
+                    You can also start with a single custom workout.
+                  </p>
+                  <button onClick={() => go('Help')}>Explore the guides</button>
+                </article>
+              )}
               <Dashboard today={today} records={records} recent={recent.data} />
             </>
           )}
@@ -315,6 +365,32 @@ function Workspace({ today, records, ai }: Summary) {
                       {p.data.status} · {p.day} – {p.data.end}
                     </p>
                     <button onClick={() => edit(p)}>Edit, extend or pause</button>
+                    <button
+                      onClick={() =>
+                        edit(
+                          draft(
+                            'plan',
+                            today,
+                            {
+                              name: (p.data.name + ' copy').slice(0, 120),
+                              goal: p.data.goal,
+                              description: p.data.description,
+                              level: p.data.level,
+                              schedule: p.data.schedule,
+                              status: 'Active',
+                              end: add(
+                                today,
+                                (Date.parse(p.data.end!) - Date.parse(p.day)) / 86400000,
+                              ),
+                            },
+                            undefined,
+                            p.source,
+                          ),
+                        )
+                      }
+                    >
+                      Duplicate
+                    </button>
                   </article>
                 ))}
               </div>
@@ -346,6 +422,20 @@ function Workspace({ today, records, ai }: Summary) {
                       Log practice
                     </button>
                     <button onClick={() => edit(s)}>Update progression</button>
+                    {recent.data && <SkillWeek id={s.id} today={today} report={recent.data} />}
+                    <details>
+                      <summary>Progression ladder & changes</summary>
+                      <p>
+                        {s.data.ladder ||
+                          items.find((x) => x.id === s.source)?.steps ||
+                          'Add your ladder under Update progression.'}
+                      </p>
+                      {s.data.changes?.map(([d, a, b], i) => (
+                        <p key={i}>
+                          {d} · {a} → {b}
+                        </p>
+                      ))}
+                    </details>
                     <details>
                       <summary>Past year</summary>
                       <SkillHistory
@@ -392,9 +482,15 @@ function Workspace({ today, records, ai }: Summary) {
                 </label>
               )}
               {daily.error?.message}
+              {splits.error?.message}
               {daily.data &&
+                (day === today || splits.data) &&
                 plans.map((p) => {
-                  const moves = scheduled(p, day)
+                  const prior = splits.data?.[p.id]
+                  const moves = scheduled(
+                    prior ? { ...p, data: { ...p.data, schedule: prior } } : p,
+                    day,
+                  )
                   const logged = daily.data.find((x) => x.parent === p.id)
                   if (!moves.length && !logged) return null
                   const exercises: import('./model').Values[] = moves.map(
@@ -434,9 +530,13 @@ function Workspace({ today, records, ai }: Summary) {
                     </article>
                   )
                 })}
-              {!plans.some((p) => scheduled(p, day).length) && (
-                <p>Nothing scheduled. Take a recovery day or choose a program.</p>
-              )}
+              {!plans.some(
+                (p) =>
+                  scheduled(
+                    { ...p, data: { ...p.data, schedule: splits.data?.[p.id] ?? p.data.schedule } },
+                    day,
+                  ).length || daily.data?.some((r) => r.parent === p.id),
+              ) && <p>Nothing scheduled. Take a recovery day or choose a program.</p>}
               <div className="hubActions">
                 <button onClick={() => go('Programs')}>Choose program</button>
                 <button
@@ -544,19 +644,19 @@ function Workspace({ today, records, ai }: Summary) {
               </details>
             </>
           )}
-          <Coach
-            today={today}
-            enabled={ai}
-            consent={profile?.data.ai}
-            send={save}
-            remove={(thread) =>
-              run(() => api(pathFor('chat?thread=' + thread, user?.id), {}, 'DELETE'))
-            }
-            error={error}
-            busy={busy}
-          />
         </>
       )}
+      <Coach
+        today={today}
+        enabled={ai}
+        consent={profile?.data.ai}
+        send={save}
+        remove={(thread) =>
+          run(() => api(pathFor('chat?thread=' + thread, user?.id), {}, 'DELETE'))
+        }
+        error={error}
+        busy={busy}
+      />
       {error && <p role="alert">{error}</p>}
     </>
   )

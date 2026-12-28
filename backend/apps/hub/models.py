@@ -36,3 +36,14 @@ class Record(models.Model):
                 name="one_plan_day",
             ),
         ]
+
+
+class TrustedDevice(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    version = models.UUIDField()
+    digest = models.CharField(max_length=64, unique=True)
+    label = models.CharField(max_length=60)
+    created = models.DateTimeField(auto_now_add=True)
+    last_used = models.DateTimeField(auto_now=True)
+    expires = models.DateTimeField(db_index=True)

@@ -561,3 +561,157 @@
 .training .numbers {
   align-items: stretch;
 }
+
+.training .coach {
+  max-width: calc(100vw - 2rem);
+  overflow: visible;
+}
+.training .chatPanel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  height: min(40rem, 85dvh);
+  width: 26rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.85rem;
+}
+.chatPanel[data-size='Compact'] {
+  width: 21rem;
+  height: 29rem;
+}
+.chatPanel[data-size='Large'] {
+  width: 40rem;
+  height: 50rem;
+}
+.chatPanel[data-size='Maximize'] {
+  width: 94vw;
+  height: 94dvh;
+}
+.training .chatPanel .transcript {
+  min-height: 6rem;
+  max-height: none;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+.training .chatPanel .transcript > div {
+  margin: 0 0 1rem;
+}
+.reply {
+  padding: 0.9rem;
+  background: var(--alt);
+  border-radius: 4px 14px 14px;
+  line-height: 1.6;
+}
+.reply > div:empty {
+  height: 0.6rem;
+}
+.reply > strong {
+  display: block;
+  color: var(--gold);
+}
+.resizeCoach {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--gold);
+  cursor: nwse-resize;
+  touch-action: none;
+  padding: 0 1rem 1rem 0;
+}
+.chatTools,
+.sizes {
+  display: flex;
+  gap: 0.15rem;
+  flex-wrap: wrap;
+}
+.training .chatPanel .sizes button:not(.btn) {
+  padding: 0.28rem;
+  font-size: 0.76rem;
+  flex: 1;
+}
+.chatTools svg {
+  width: 18px;
+  height: 18px;
+}
+.chatPanel select,
+.chatPanel textarea {
+  min-width: 0;
+  width: 100%;
+}
+.training .launcher:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+@media (max-width: 620px) {
+  .training .chatPanel:not([data-size='Compact']) {
+    width: calc(100vw - 2rem) !important;
+    height: 90dvh !important;
+  }
+  .resizeCoach {
+    display: none;
+  }
+  .chatPanel .chatTools > svg {
+    display: none;
+  }
+  .training .chatPanel {
+    padding: 0.55rem;
+  }
+  .training .chatPanel .chatTools button:not(.btn) {
+    padding: 0.34rem;
+  }
+}
+.weekPicker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.4rem;
+}
+.weekPicker small {
+  display: block;
+}
+.hubTabs svg {
+  vertical-align: middle;
+}
+.hub progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--gold);
+}
+.hub .ring {
+  display: grid;
+  place-items: center;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 50%;
+  margin: 1rem auto;
+  font-size: 1.5rem;
+  font-weight: bold;
+}
+@media (max-width: 760px) {
+  .hub .hubTabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hub .hubTabs button:nth-child(6) {
+    font-size: 0.78rem;
+  }
+}
+.coachTable {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0.6rem 0;
+}
+.coachTable table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.coachTable :is(td, th) {
+  padding: 0.45rem;
+  min-width: 5rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.coachTable th {
+  color: var(--gold);
+}

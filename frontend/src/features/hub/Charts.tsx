@@ -50,8 +50,12 @@ function Plot({
       ? 300
       : 48 + (521 * (Date.parse(date) - Date.parse(start))) / (Date.parse(end) - Date.parse(start))
   const y = (n: number) => 177 - (151 * n) / max
+  const bars = /^(Weekly|Monthly|Daily)/.test(name)
+  const area = name.startsWith('Intake')
+  const points = s.points.map(([d, n]) => [x(d), y(n)].join(',')).join(' ')
   return (
     <>
+      <h3>{name}</h3>
       <div className="hubActions">
         <strong>
           {s.first} → {s.current}
@@ -96,12 +100,32 @@ function Plot({
         <text x="570" textAnchor="end" y="204">
           {end}
         </text>
-        <polyline
-          points={s.points.map(([d, n]) => [x(d), y(n)].join(',')).join(' ')}
-          stroke="var(--gold)"
-          strokeWidth="2.5"
-          fill="none"
-        />
+        {area && length > 1 && (
+          <polygon
+            points={[x(s.points[0][0]) + ',177', points, x(s.points.at(-1)![0]) + ',177'].join(' ')}
+            fill="var(--gold)"
+            opacity=".14"
+          />
+        )}
+        {bars ? (
+          s.points.map(([d, n], i) => (
+            <rect
+              key={i}
+              x={x(d) - Math.min(9, 200 / length)}
+              width={Math.min(18, 400 / length)}
+              height={177 - y(n)}
+              y={y(n)}
+              fill="var(--gold)"
+              opacity=".65"
+            >
+              <title>
+                {d} · {n} · {name}
+              </title>
+            </rect>
+          ))
+        ) : (
+          <polyline points={points} stroke="var(--gold)" strokeWidth="2.5" fill="none" />
+        )}
         {s.points.map(([d, n], i) => (
           <circle
             key={i}

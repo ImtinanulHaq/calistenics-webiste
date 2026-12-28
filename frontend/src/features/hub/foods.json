@@ -1,0 +1,98 @@
+[
+  {
+    "id": "168935",
+    "name": "Rice · cooked white",
+    "calories": 130.0,
+    "protein": 2.69,
+    "carbs": 28.17,
+    "fat": 0.28
+  },
+  {
+    "id": "169910",
+    "name": "Mango",
+    "calories": 60.0,
+    "protein": 0.82,
+    "carbs": 14.98,
+    "fat": 0.38
+  },
+  {
+    "id": "170438",
+    "name": "Potato · boiled",
+    "calories": 87.0,
+    "protein": 1.87,
+    "carbs": 20.13,
+    "fat": 0.1
+  },
+  {
+    "id": "171284",
+    "name": "Dahi · plain whole milk",
+    "calories": 61.0,
+    "protein": 3.47,
+    "carbs": 4.66,
+    "fat": 3.25
+  },
+  {
+    "id": "171477",
+    "name": "Chicken breast · roasted skinless",
+    "calories": 165.0,
+    "protein": 31.02,
+    "carbs": 0.0,
+    "fat": 3.57
+  },
+  {
+    "id": "171844",
+    "name": "Roti · plain commercial",
+    "calories": 297.0,
+    "protein": 11.25,
+    "carbs": 46.36,
+    "fat": 7.45
+  },
+  {
+    "id": "172217",
+    "name": "Milk · whole",
+    "calories": 61.0,
+    "protein": 3.15,
+    "carbs": 4.78,
+    "fat": 3.27
+  },
+  {
+    "id": "172421",
+    "name": "Dal · plain boiled lentils",
+    "calories": 116.0,
+    "protein": 9.02,
+    "carbs": 20.13,
+    "fat": 0.38
+  },
+  {
+    "id": "173424",
+    "name": "Egg · hard-boiled",
+    "calories": 155.0,
+    "protein": 12.58,
+    "carbs": 1.12,
+    "fat": 10.61
+  },
+  {
+    "id": "173757",
+    "name": "Chana · boiled",
+    "calories": 164.0,
+    "protein": 8.86,
+    "carbs": 27.42,
+    "fat": 2.59
+  },
+  {
+    "id": "173806",
+    "name": "Peanuts · dry roasted",
+    "calories": 587.0,
+    "protein": 24.35,
+    "carbs": 21.26,
+    "fat": 49.66
+  },
+  {
+    "id": "173944",
+    "name": "Banana",
+    "calories": 89.0,
+    "protein": 1.09,
+    "carbs": 22.84,
+    "fat": 0.33
+  }
+]

@@ -220,6 +220,14 @@ def auth(r, action):
                 raise
             raise ValidationError("Invalid email or password.")
         if not u.staff:
+            if hub:
+                from apps.hub.devices import recognized
+
+                device = recognized(r, u)
+                if device:
+                    result = signed_in(r, u)
+                    r.session["trusted_device"] = str(device.pk)
+                    return result
             return start(
                 r, "hub" if hub else "member", email, {"version": str(u.version)}
             )

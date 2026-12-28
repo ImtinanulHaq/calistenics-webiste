@@ -30,6 +30,13 @@ class Goal(s.Serializer):
 
 
 class Profile(s.Serializer):
+    diet = text()
+    budget = text()
+    calories = number(30000)
+    protein = number()
+    carbs = number()
+    fat = number()
+    water = number(30000)
     preferences = text()
     skills = text()
     recovery = text()
@@ -145,6 +152,7 @@ class Workout(s.Serializer):
 
 
 class Skill(s.Serializer):
+    ladder = text(3000)
     name = s.CharField(max_length=120)
     mode = choice("Static", "Dynamic", "Balance")
     stage = s.CharField(max_length=120)
@@ -178,6 +186,8 @@ class Practice(s.Serializer):
 
 
 class Meal(s.Serializer):
+    quantity = text(200)
+    time = s.RegexField(r"^(?:[01]\d|2[0-3]):[0-5]\d$", required=False)
     name = s.CharField(max_length=160)
     foods = text(1200)
     calories = number(30000)

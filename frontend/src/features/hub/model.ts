@@ -2,6 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { api, useSite } from '../../services/api'
 export type Values = Record<string, string | number | boolean>
 export type Data = {
+  time?: string
+  changes?: string[][]
+  goal?: string
+  description?: string
+  ladder?: string
   thread?: string
   sleep?: number
   gender?: string
@@ -35,6 +40,7 @@ export type Data = {
   rest?: boolean
 }
 export type Row = {
+  created?: string
   id: string
   version: number
   day: string
@@ -46,6 +52,28 @@ export type Row = {
 export type Summary = { records: Row[]; today: string; ai: boolean }
 export type Report = {
   goals: Values[]
+  programs: {
+    id: string
+    name: string
+    status: string
+    start: string
+    end: string
+    duration: number
+    planned: number
+    completed: number
+    skipped: number
+    partial: number
+    hours: number | null
+    rate: number | null
+    summary: string
+    changes: string[]
+    related: string[]
+  }[]
+  insights: string[]
+  targets: Record<string, number>
+  distribution: Record<string, number>
+  weeklySkills: Record<string, Record<string, Record<string, number>>>
+  practices: Record<string, [string, string, number | null, number | null, string][]>
   counts: Record<string, number>
   calendar: Record<string, string[]>
   meals: Record<string, Record<string, number>>

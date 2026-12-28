@@ -192,7 +192,7 @@ def test_chat(client, monkeypatch):
         return Mock()
 
     monkeypatch.setattr(requests, "post", respond)
-    assert create(client, "chat", message)["data"]["answer"] == "Example reply"
+    assert create(client, "chat", message)["data"]["answer"] == "**Example** reply"
     create(client, "chat", dict(question="Review my meals"))
     assert len(client.get(base + "chat/").json()) == 2
     Mock.status_code = 429

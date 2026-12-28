@@ -308,6 +308,7 @@ function Security() {
   return (
     <details>
       <summary>Account settings & trusted sessions</summary>
+      <Devices />
       <form
         key={mode}
         onSubmit={async (e) => {
@@ -352,7 +353,7 @@ function Security() {
             <option value="personal">Edit name and age</option>
             <option value="email">Change email</option>
             <option value="password">Change password</option>
-            <option value="revoke">Revoke all sessions</option>
+            <option value="revoke">Revoke all sessions and remembered devices</option>
             <option value="delete">Delete member account</option>
             {mode === 'verify' && <option value="verify">Verify email</option>}
           </select>
@@ -410,5 +411,56 @@ function Security() {
         <p role="status">{msg}</p>
       </form>
     </details>
+  )
+}
+
+function Devices() {
+  const { data, error, refetch } = useHub<
+    {
+      id: string
+      label: string
+      current: boolean
+      last: string
+      expires: string
+      created: string
+    }[]
+  >('auth/devices')
+  const access = useAccess()
+  const [message, set] = useState('')
+  return (
+    <section>
+      <h3>Remembered devices</h3>
+      <p>
+        Signing out ends your session. Forget a device to end its linked sessions and require
+        another email code.
+      </p>
+      {error?.message ||
+        (!data ? 'Loading devices…' : !data.length ? 'No remembered devices.' : '')}
+      {data?.map((d) => (
+        <article key={d.id}>
+          <strong>
+            {d.label} {d.current ? '· This device' : ''}
+          </strong>
+          <p>
+            Added {new Date(d.created).toLocaleString()} · Last sign-in{' '}
+            {new Date(d.last).toLocaleString()} · Expires {new Date(d.expires).toLocaleDateString()}
+          </p>
+          <button
+            onClick={async () => {
+              if (!confirm('Forget this device and end linked sessions?')) return
+              try {
+                await access('devices', { id: d.id })
+                if (!d.current) await refetch()
+              } catch (e) {
+                set((e as Error).message)
+              }
+            }}
+          >
+            Forget device
+          </button>
+        </article>
+      ))}
+      {message && <p role="alert">{message}</p>}
+    </section>
   )
 }

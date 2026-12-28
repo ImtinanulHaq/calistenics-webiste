@@ -48,6 +48,7 @@ def pack(row):
         parent=row.parent_id,
         data=row.data,
         version=row.version,
+        created=row.created,
     )
 
 
@@ -117,6 +118,30 @@ def save(user, item):
         raise ValidationError("Workout dates cannot be moved.")
     if k == "workout" and not parent and not d["rest"]:
         d["custom"] = True
+    if k == "skill":
+        changes = row.data.get("changes", []) if row else []
+        if row and d["stage"] != row.data["stage"]:
+            changes.append([str(today()), row.data["stage"], d["stage"]])
+        d["changes"] = changes
+    if k == "workout" and parent:
+        if row:
+            if "prescribed" in row.data:
+                d["prescribed"] = row.data["prescribed"]
+        else:
+            old = (
+                rows.filter(kind="split", parent=linked, day__gt=day)
+                .order_by("day")
+                .first()
+            )
+            d["prescribed"] = (
+                [
+                    x
+                    for x in (old or linked).data["schedule"]
+                    if x["weekday"] == day.weekday()
+                ]
+                if between(day, linked)
+                else []
+            )
     if k == "plan":
         if (
             d["end"] < str(day)
@@ -129,6 +154,17 @@ def save(user, item):
             if day != row.day or d["end"] < row.data["end"]:
                 raise ValidationError("Only extensions are supported.")
             pauses = row.data.get("breaks", [])
+            if day < today() and row.data["schedule"] != d["schedule"]:
+                rows.get_or_create(
+                    kind="split",
+                    parent=row,
+                    day=today(),
+                    defaults={
+                        "owner": user,
+                        "data": {"schedule": row.data["schedule"]},
+                    },
+                )
+
             # Freeze elapsed training days when a member edits their weekly split.
             past = row.data.get("past_days", {})
             weekdays = {x["weekday"] for x in row.data["schedule"]}
@@ -139,9 +175,16 @@ def save(user, item):
                 cursor += DAY
             d["past_days"] = past
             if row.data["status"] == "Active" and d["status"] != "Active":
-                pauses.append([str(today())])
+                # Closing a plan after logging today must keep the session in its denominator.
+                logged_today = rows.filter(
+                    kind="workout", parent=row, day=today()
+                ).exists()
+                pauses.append([str(today() + DAY if logged_today else today())])
             elif d["status"] == "Active" and pauses and len(pauses[-1]) == 1:
-                pauses[-1].append(str(today()))
+                if pauses[-1][0] >= str(today()):
+                    pauses.pop()
+                else:
+                    pauses[-1].append(str(today()))
         elif d["status"] != "Active":
             pauses = [[str(today())]]
         d["breaks"] = pauses

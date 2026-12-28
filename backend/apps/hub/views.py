@@ -11,6 +11,7 @@ from apps.accounts.security import limit
 
 from .analytics import overview, report
 from .coach import answer, configured
+from .devices import active
 from .journal import DAY, check, pack, save, today
 from .models import Record
 
@@ -22,6 +23,7 @@ def hub(request, action):
         not request.hub_scope
         or request.user.role != "member"
         or not request.session.get("email_verified")
+        or not active(request)
     ):
         raise PermissionDenied("Sign out and verify your email again.")
     user = request.user
@@ -67,7 +69,7 @@ def hub(request, action):
                     or not user.check_password(pwd)
                 ):
                     raise ValidationError("Check your password.")
-                rows.filter(kind="revision").delete()
+                rows.filter(kind__in=["revision", "split"]).delete()
                 rows.filter(kind__in=["practice", "workout"]).delete()
                 rows.delete()
             elif action == "chat":
@@ -108,7 +110,7 @@ def hub(request, action):
         return Response(overview(rows))
     if action == "chat":
         return Response([pack(x) for x in chats.order_by("-created")[:40]][::-1])
-    if action in ["history", "report"]:
+    if action in ["history", "report", "splits"]:
         try:
             end = date.fromisoformat(args.get("end", str(today())))
             start = date.fromisoformat(args.get("start", str(end - 29 * DAY)))
@@ -123,6 +125,14 @@ def hub(request, action):
             or not 0 <= page <= 100000
         ):
             raise ValidationError("Select up to a year.")
+        if action == "splits":
+            past = {}
+            for r in rows.filter(kind="split", day__gt=start).order_by("day"):
+                if str(r.parent_id) not in past:
+                    past[str(r.parent_id)] = [
+                        x for x in r.data["schedule"] if x["weekday"] == start.weekday()
+                    ]
+            return Response(past)
         if action == "report":
             return Response(report(user, start, end))
         results = rows.filter(
