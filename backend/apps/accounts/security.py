@@ -86,8 +86,15 @@ class Timeout:
             elif time.time() - r.session.get("touch", 0) > 30:
                 r.session["touch"] = time.time()
                 r.session.set_expiry(1800)
-        elif r.user.is_authenticated and time.time() - r.session.get("touch", 0) > 30:
-            r.session["touch"] = time.time()
+        elif r.user.is_authenticated and r.session.get("email_verified"):
+            elapsed = time.time() - r.session.get("start", 0)
+            if elapsed >= 180 * 86400:
+                logout(r)
+            elif time.time() - r.session.get("touch", 0) > 86400:
+                r.session["touch"] = time.time()
+                r.session.set_expiry(
+                    min(30 * 86400, max(1, int(180 * 86400 - elapsed)))
+                )
         response = self.next(r)
         response["Cache-Control"] = "private, no-store"
         return response

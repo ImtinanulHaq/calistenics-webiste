@@ -1,0 +1,149 @@
+.hub {
+  max-width: 1200px;
+  margin: auto;
+  padding: clamp(1rem, 4vw, 4rem) 4% 7rem;
+  overflow-wrap: anywhere;
+}
+.hub h1 {
+  font-size: clamp(2.5rem, 7vw, 5rem);
+  border-left: 6px solid var(--gold);
+  padding-left: 1rem;
+}
+.hub h2,
+.hub h3,
+.hub h4 {
+  margin: 1.2rem 0 0.65rem;
+  font: 750 1.65rem/1.15 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+.hub h2 {
+  font-size: 2.3rem;
+}
+.hub p {
+  white-space: pre-line;
+  margin: 0.6rem 0;
+}
+.hub button:not(.btn) {
+  padding: 0.62rem 0.86rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  font-weight: 600;
+  background: var(--surface);
+  color: var(--text);
+}
+.hub button:not(.btn):is(:hover, [aria-pressed='true']),
+.hub .calendar button[data-logged='true'] {
+  background: var(--gold);
+  color: var(--ink);
+}
+.hubActions,
+.numbers {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: end;
+  margin: 1rem 0;
+}
+.hubGrid,
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.hub article,
+.hub fieldset,
+.numbers > div,
+.coach:has(h3) {
+  padding: 1rem;
+  border-radius: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.numbers > div {
+  flex: 1 1 9rem;
+  font-size: 0.88rem;
+}
+.numbers strong {
+  display: block;
+  font: 750 2.4rem var(--display);
+}
+.hub details {
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.hub summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.hub fieldset {
+  margin: 1.5rem 0;
+}
+.hub legend {
+  background: var(--alt);
+  padding: 0.3rem 0.7rem;
+  border-radius: 0.45rem;
+}
+.hub label {
+  display: block;
+  min-width: 0;
+}
+.hub :is(input, textarea, select):not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--text);
+}
+.hub input[type='checkbox'] {
+  accent-color: var(--gold);
+  width: 1.25rem;
+  height: 1.25rem;
+  vertical-align: middle;
+}
+.hub .calendar {
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.3rem;
+}
+.hub small {
+  display: block;
+}
+.hub svg {
+  color: var(--link);
+}
+.hub [role='alert'] {
+  position: sticky;
+  bottom: 1rem;
+  background: var(--surface);
+  padding: 1rem;
+  color: var(--danger);
+  border: 1px solid;
+}
+.coach {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  max-width: min(24rem, 100% - 2rem);
+  max-height: 80dvh;
+  overflow: auto;
+  box-shadow: 0 12px 40px #0002;
+}
+.transcript {
+  max-height: 28vh;
+  overflow: auto;
+}
+@media print {
+  body:has(.hub) :is(header, footer, button:not(.calendar button), .hubActions, .coach) {
+    display: none;
+  }
+  .hub article {
+    break-inside: avoid;
+  }
+  .hub {
+    padding: 0;
+  }
+}

@@ -69,12 +69,18 @@ export function Nav() {
         {x.title}
       </NavLink>
     ))
+  const hub = (
+    <NavLink className="hubLink" to="/performance-hub" onClick={() => show(false)}>
+      Performance Hub
+    </NavLink>
+  )
   return (
     <header>
       <div className="wrap bar">
         <Brand />
         <nav className="desktop">
-          {links.slice(0, 7)}
+          {links.slice(0, 5)}
+          {hub}
           <div
             ref={menu}
             className="more"
@@ -89,7 +95,7 @@ export function Nav() {
               More <ChevronDown size={15} />
             </button>
             <div hidden={!more} inert={!more}>
-              {links.slice(7)}
+              {links.slice(5)}
             </div>
           </div>
         </nav>
@@ -103,7 +109,10 @@ export function Nav() {
       {drawer && (
         <Modal drawer label="Navigation" close={() => show(false)}>
           <Brand />
-          <nav>{links}</nav>
+          <nav>
+            {hub}
+            {links}
+          </nav>
         </Modal>
       )}
     </header>

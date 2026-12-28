@@ -16,6 +16,7 @@ PUBLIC = [
     "guidelines",
 ]
 PRIVATE = [
+    "performance-hub",
     "login",
     "forgot-password",
     "reset-password",

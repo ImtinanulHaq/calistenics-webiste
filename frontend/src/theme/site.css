@@ -1737,3 +1737,15 @@ iframe {
     padding-inline: 12px;
   }
 }
+
+header .desktop .hubLink,
+.drawer .hubLink {
+  color: var(--ink);
+  background: var(--gold);
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

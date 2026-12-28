@@ -1,0 +1,122 @@
+import { useQuery } from '@tanstack/react-query'
+import { api, useSite } from '../../services/api'
+export type Values = Record<string, string | number | boolean>
+export type Data = {
+  avatar?: string
+  target?: string
+  quality?: string
+  name?: string
+  level?: string
+  end?: string
+  status?: string
+  schedule?: Values[]
+  breaks?: string[][]
+  exercises?: Values[]
+  goals?: Values[]
+  assessment?: Values
+  stage?: string
+  mode?: string
+  question?: string
+  answer?: string
+  ai?: boolean
+  custom?: boolean
+  rest?: boolean
+}
+export type Row = {
+  id: string
+  version: number
+  day: string
+  kind: string
+  parent?: string
+  source?: string
+  data: Data
+}
+export type Summary = { records: Row[]; today: string; ai: boolean }
+export type Report = {
+  goals: Values[]
+  counts: Record<string, number>
+  calendar: Record<string, string[]>
+  meals: Record<string, Record<string, number>>
+  series: Record<
+    string,
+    {
+      first: number
+      current: number
+      best: number
+      change: number | null
+      points: [string, number][]
+    }
+  >
+  milestones: string[][]
+  advice: Record<string, string>
+}
+export function pathFor(path: string, id?: string) {
+  return 'hub/' + path + (path.includes('?') ? '&' : '?') + 'owner=' + id
+}
+export function useHub<T>(path: string) {
+  const { user } = useSite()
+  return useQuery({
+    queryKey: ['hub', user?.id, path],
+    queryFn: ({ signal }) => api<T>(pathFor(path, user?.id), undefined, 'GET', signal),
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+  })
+}
+export const levels = ['Totally Beginner', 'Beginner', 'Intermediate', 'Advanced']
+export const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+export function draft(
+  kind: string,
+  day: string,
+  data: Data = {},
+  parent?: string,
+  source?: string,
+): Row {
+  return { kind, day, data, id: crypto.randomUUID(), version: 0, parent, source }
+}
+export const iso = (d: Date) => d.toISOString().slice(0, 10)
+export const add = (day: string, n: number) => iso(new Date(Date.parse(day) + 86400000 * n))
+export function monthStart(day: string, n: number) {
+  const d = new Date(day)
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - n + 1, 0))
+  last.setUTCDate(Math.min(d.getUTCDate(), last.getUTCDate()))
+  return add(iso(last), 1)
+}
+export function duration(day: string, period: string) {
+  if (period.endsWith('d')) return add(day, parseInt(period) - 1)
+  const d = new Date(day),
+    last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + parseInt(period) + 1, 0))
+  if (last.getUTCDate() < d.getUTCDate()) return iso(last)
+  last.setUTCDate(d.getUTCDate())
+  return add(iso(last), -1)
+}
+export function scheduled(plan: Row, day: string) {
+  if (
+    day < plan.day ||
+    day > (plan.data.end || '') ||
+    plan.data.breaks?.some(([a, b]) => day >= a && (!b || day < b))
+  )
+    return []
+  return (
+    plan.data.schedule?.filter((e) => Number(e.weekday) === (new Date(day).getUTCDay() + 6) % 7) ||
+    []
+  )
+}
+export function template(steps: string) {
+  return steps.split('\n').flatMap((line, i) => {
+    const [day, ...parts] = line.split(' · ')
+    const weekday = days.indexOf(day)
+    const text = parts.length >= 4 ? parts[2] : parts.join(' · ') || line
+    if (
+      /^(rest|walk;|optional easy walk|rest or |easy walk|gentle mobility)/i.test(text) ||
+      parts[0]?.startsWith('Recovery')
+    )
+      return []
+    return text.split('; ').map((x) => ({
+      weekday: weekday < 0 ? i % 7 : weekday,
+      name: x.split(/\s+\d+\s*×/)[0].slice(0, 160),
+      prescription: x,
+      category: parts.length >= 4 ? parts[0] : 'Training',
+    }))
+  })
+}

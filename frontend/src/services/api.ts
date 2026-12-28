@@ -41,7 +41,7 @@ export async function api<T>(
 ): Promise<T> {
   let res: Response
   try {
-    res = await fetch('/api/v1/' + path + '/', {
+    res = await fetch('/api/v1/' + (path.includes('?') ? path.replace('?', '/?') : path + '/'), {
       method,
       headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,

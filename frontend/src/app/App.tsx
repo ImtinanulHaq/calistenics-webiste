@@ -1,12 +1,13 @@
 import { PageCopy } from '../components/PageCopy'
 import { useContext, lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Routes, Route, useLocation, Link } from 'react-router-dom'
+import { Navigate, Routes, Route, useLocation, Link } from 'react-router-dom'
 import { Nav, Footer } from '../layouts/Nav'
 import Home from '../pages/Home'
 import { Context, loadSite } from '../services/api'
 import Public from '../pages/Public'
 import { observeSections } from './motion'
+const Hub = lazy(() => import('../features/hub/Hub'))
 const Member = lazy(() => import('../pages/Member'))
 const Admin = lazy(() => import('../pages/Admin'))
 export function ErrorPage({ message, code }: { message: string; code?: string }) {
@@ -67,6 +68,12 @@ export default function App() {
       >
         <main id="main">
           <Routes>
+            <Route
+              path="/performance-hub"
+              element={
+                data.user ? <Hub key={data.user.id} /> : <Navigate replace to="/login?next=hub" />
+              }
+            />
             <Route path="/" element={<Home />} />
             <Route
               path="/admin"

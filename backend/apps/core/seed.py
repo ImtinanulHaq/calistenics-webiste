@@ -226,6 +226,7 @@ def seed():
         "reset-password": "Set password",
         "verify-otp": "Verify code",
         "account": "My account",
+        "performance-hub": "Performance Hub",
         "admin": "Overview",
         "offline": "You are offline",
         "403": "403 · Access denied",

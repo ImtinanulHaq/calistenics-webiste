@@ -95,7 +95,10 @@ export default function Member({ page }: { page: string }) {
       else if (action === 'contact') await api('contact', data)
       else {
         const result = await api<Result>('auth/' + action, data)
-        if (result.purpose) sessionStorage.setItem('purpose', result.purpose)
+        if (result.purpose) {
+          sessionStorage.setItem('purpose', result.purpose)
+          if (result.next === 'verify-otp') tick(60)
+        }
         if (result.secret) setSecret(result.secret)
         if (result.codes) {
           setSecret('')
@@ -105,7 +108,13 @@ export default function Member({ page }: { page: string }) {
           query.removeQueries({ queryKey: ['admin'] })
           query.removeQueries({ queryKey: ['me'] })
           await query.invalidateQueries({ queryKey: ['site'] })
-          nav('/' + result.next)
+          const hub = new URLSearchParams(location.search).get('next') === 'hub'
+          query.removeQueries({ queryKey: ['hub'] })
+          nav(
+            hub && result.next === 'account'
+              ? '/performance-hub'
+              : '/' + result.next + (hub && result.next === 'verify-otp' ? '?next=hub' : ''),
+          )
           return
         }
         if (action === 'resend') tick(60)
@@ -369,6 +378,20 @@ export default function Member({ page }: { page: string }) {
               </>,
               page === 'forgot-password' ? 'Send code' : labels[page],
             )}
+        {page === 'login' && (
+          <p>
+            Sign in with your password and an email code. On a shared device, sign out before
+            leaving.
+          </p>
+        )}
+        {verify && (
+          <Link
+            className="action"
+            to={purpose === 'reset' ? '/forgot-password' : '/login' + location.search}
+          >
+            Start again
+          </Link>
+        )}
         {verify && !totp && (
           <button className="action" disabled={busy || count > 0} onClick={() => run('resend')}>
             Resend code {count > 0 ? 'in ' + count + 's' : ''}

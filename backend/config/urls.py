@@ -8,9 +8,11 @@ from apps.core import views as v
 from apps.core.documents import download
 from apps.core.importer.views import imports
 from apps.core.validation import metadata
+from apps.hub.views import hub
 from apps.media_library.delivery import published
 
 urlpatterns = [
+    path("api/v1/hub/<slug:action>/", hub),
     path("published-media/<uuid:pk>/<slug:field>/<str:filename>", published),
     path("api/v1/imports/<slug:action>/", imports),
     path("api/v1/video-metadata/", metadata),

@@ -35,7 +35,11 @@ class Input(serializers.Serializer):
 
 def start(r, purpose, email, payload):
     limit("send-ip" + ip(r), int(os.getenv("SEND_LIMIT", "15")), 3600)
-    limit("cooldown" + email, 1, 60)
+    limit(
+        ("login-cooldown" if purpose in ("member", "staff") else "cooldown") + email,
+        1,
+        60,
+    )
     limit("send" + email, 5, 3600)
     with transaction.atomic():
         Challenge.objects.filter(email=email, purpose=purpose).delete()
@@ -49,6 +53,9 @@ def start(r, purpose, email, payload):
 def signed_in(r, u):
     login(r, u, backend="django.contrib.auth.backends.ModelBackend")
     r.session["start"] = time.time()
+    r.session["email_verified"] = True
+    if not u.staff:
+        r.session.set_expiry(30 * 86400)
     r.session.pop("pending", None)
     if u.staff:
         r.session.set_expiry(1800)
@@ -112,6 +119,10 @@ def attempt(r, data, action):
         if c.verified:
             return invalid
         code = data.get("code", "")
+        if c.purpose == "member" and (
+            not u or u.staff or str(u.version) != c.payload.get("version")
+        ):
+            return invalid
         if c.purpose in ["staff", "totp"] and (
             not u or not u.staff or str(u.version) != c.payload["version"]
         ):
@@ -134,6 +145,8 @@ def attempt(r, data, action):
             r.session.cycle_key()
             return {"next": "reset-password", "purpose": c.purpose}
         c.delete()
+        if c.purpose == "totp":
+            return start(r, "staff", u.email, {"version": str(u.version)})
         if c.purpose == "email":
             if (
                 u
@@ -192,7 +205,7 @@ def auth(r, action):
                 raise
             raise ValidationError("Invalid email or password.")
         if not u.staff:
-            return signed_in(r, u)
+            return start(r, "member", email, {"version": str(u.version)})
         if u.factor:
             Challenge.objects.filter(email=u.email, purpose="totp").delete()
             c = Challenge.objects.create(
@@ -202,6 +215,7 @@ def auth(r, action):
             return {"next": "verify-otp", "purpose": "totp"}
         return start(r, "staff", email, {"version": str(u.version)})
     if action in ["verify", "finish", "resend"]:
+        limit("verify-ip" + ip(r), 60, 900)
         return attempt(r, d, action)
     u = r.user
     if not u.is_authenticated:

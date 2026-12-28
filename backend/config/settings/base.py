@@ -21,6 +21,7 @@ INSTALLED_APPS = [
     "axes",
     "apps.accounts",
     "apps.core",
+    "apps.hub",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

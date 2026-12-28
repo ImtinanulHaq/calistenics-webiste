@@ -38,7 +38,7 @@ const click = (name) =>
 const mail = "http://127.0.0.1:8025/api/v1";
 const seen = new Set();
 async function otp(email) {
-  await page.waitForURL("**/verify-otp");
+  await page.waitForURL((url) => url.pathname === "/verify-otp");
   for (let i = 0; i < 35; i++) {
     const { messages } = await fetch(mail + "/messages").then((r) => r.json());
     const item = messages.find(
@@ -65,9 +65,11 @@ async function login(email, pass) {
   await fill("email", email);
   await fill("password", pass);
   await click("Sign in");
-  if (email === staff) await otp(staff);
+  await otp(email);
   await page.waitForURL("**/account");
-  await expect(page.getByRole("button", {name:"Sign out",exact:true})).toBeVisible({timeout:12000});
+  await expect(
+    page.getByRole("button", { name: "Sign out", exact: true }),
+  ).toBeVisible({ timeout: 12000 });
 }
 page.on("response", (r) => {
   if (r.status() >= 400) console.log(r.url(), r.status());
@@ -121,7 +123,91 @@ try {
   await page.goto("/account");
   await click("Sign out");
   await page.waitForURL("**/login");
-  await login(member, pwd);
+  await page.goto("/performance-hub");
+  await page.waitForURL("**/login?next=hub");
+  await fill("email", member);
+  await fill("password", pwd);
+  await click("Sign in");
+  await otp(member);
+  await page.waitForURL("**/performance-hub");
+  const cookie = (await page.context().cookies()).find(
+    (c) => c.name === "sessionid",
+  );
+  expect(
+    cookie.httpOnly && cookie.expires > Date.now() / 1000 + 86400,
+  ).toBeTruthy();
+  const second = await chromium.launch({ channel: "chromium" });
+  try {
+    const reopened = await second.newPage({
+      baseURL: origin,
+      storageState: { cookies: [cookie], origins: [] },
+    });
+    await reopened.goto("/performance-hub");
+    await expect(reopened.getByText("Start assessment")).toBeVisible();
+  } finally {
+    await second.close();
+  }
+  await click("Start assessment");
+  await click("Continue");
+  await click("Continue");
+  await click("Save record");
+  const saved = () => expect(page.getByText("Record saved.")).toBeVisible();
+  await saved();
+  await click("Custom workout");
+  await page.getByLabel("Exercise", { exact: true }).fill("Bench dip");
+  await page.getByLabel("Completed", { exact: true }).check();
+  await page.getByLabel("Reps per set").fill("7");
+  await click("Save record");
+  await saved();
+  await page.reload();
+  await click("Analytics");
+  await expect(
+    page.getByText("Exercise · Bench dip · reps", { exact: true }),
+  ).toBeVisible();
+  await click("Skills");
+  await click("Track custom skill");
+  await page.getByLabel("Skill", { exact: true }).fill("Front Lever");
+  await page.getByLabel("Current progression").fill("Tuck");
+  await click("Save record");
+  await saved();
+  await click("Log practice");
+  await page.getByLabel("Best hold (seconds)").fill("5");
+  await click("Save record");
+  await saved();
+  await click("Nutrition");
+  await click("Add meal");
+  await page.getByLabel("Meal", { exact: true }).fill("Lunch");
+  await page.getByLabel("Protein (g)").fill("25");
+  await click("Save record");
+  await saved();
+  await expect(page.getByText(/protein 25/).first()).toBeVisible();
+  await click("Programs");
+  await click("Build custom program");
+  await page.getByLabel("Program name").fill("Strength");
+  await click("+ Add exercise");
+  await page.getByLabel("Exercise", { exact: true }).fill("Row");
+  await click("Save record");
+  await saved();
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const section of [
+    "Overview",
+    "Analytics",
+    "Body",
+    "Profile",
+    "Recommendations",
+    "Workout",
+  ]) {
+    await click(section);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  console.log(
+    "persistent member session, journal, analytics and mobile hub passed",
+  );
   await page.goto("/events/test-" + id);
   await page.getByRole("checkbox").check();
   await click("Register");

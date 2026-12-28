@@ -75,8 +75,10 @@ def test_staff(call):
     secret = call("enroll", **creds).json()["secret"]
     codes = call("enroll", **creds, code=pyotp.TOTP(secret).now()).json()["codes"]
     call("logout")
+    cache.clear()
     assert call("login", **creds).json()["purpose"] == "totp"
-    assert call("verify", code=codes[0]).status_code == 200
+    assert call("verify", code=codes[0]).json()["purpose"] == "staff"
+    assert call("verify", code=code()).json()["next"] == "account"
     call("logout")
     call("login", **creds)
     assert call("verify", code=codes[0]).status_code == 400
@@ -101,6 +103,7 @@ def test_reset_and_privacy(call):
     assert call("login", **creds).status_code == 400
     creds["password"] = value
     assert call("login", **creds).status_code == 200
+    assert call("verify", code=code()).json()["next"] == "account"
     assert call("email", email="updated@example.org", password=value).status_code == 200
     assert call("verify", code=code()).status_code == 200
     assert call("password", password=value, new_password=value + "a").status_code == 200
