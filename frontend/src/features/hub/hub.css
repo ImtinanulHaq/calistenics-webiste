@@ -147,3 +147,417 @@
     padding: 0;
   }
 }
+
+/* The training workspace owns its palette independently of the public theme. */
+.training[data-theme] {
+  --bg: #0d1014;
+  --surface: #161b21;
+  --alt: #212831;
+  --line: #303943;
+  --text: #f5f5f2;
+  --gold: #efbd57;
+  --link: #f6cc7f;
+  --muted: #adb7c3;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.hubTop,
+.hubTop a,
+.hubTop span,
+.hubTop button,
+.introduction span,
+.chatTools,
+.chatPanel form,
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.hubTop {
+  padding: 0.85rem 5%;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  background: #12161b;
+}
+.hubTop a,
+.hubTop span {
+  font-weight: 600;
+  text-decoration: none;
+}
+.hubTop span,
+.eyebrow,
+.training a:hover,
+.introduction em,
+.training .hub svg {
+  color: var(--gold);
+}
+.hubTop button,
+.accessCard button:not(.btn) {
+  padding: 0.55rem 0.8rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.hubShell {
+  max-width: 1440px;
+  margin: auto;
+}
+.hub {
+  max-width: 1360px;
+  padding: 2rem 4% 7rem;
+}
+.training h1,
+.training h2,
+.training h3,
+.training h4 {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.training .hub h1 {
+  font: 750 2.2rem/1.1 var(--display);
+  padding: 0;
+  border: 0;
+}
+.training h2,
+.hub h2 {
+  font:
+    700 1.65rem/1.22 'IBM Plex Sans',
+    sans-serif;
+  margin: 1rem 0;
+}
+.training :is(h3, h4) {
+  font:
+    600 1.12rem/1.3 'IBM Plex Sans',
+    sans-serif;
+  margin: 0.9rem 0;
+}
+.training article :is(h3, h4) {
+  margin-top: 0;
+}
+.training p,
+.training small,
+.training dt {
+  color: var(--muted);
+}
+.training label {
+  display: block;
+  font-size: 0.9rem;
+  color: #ced4db;
+  font-weight: 500;
+}
+.training :is(input, select, textarea):not([type='checkbox'], [type='range']),
+.training .hub :is(input, select, textarea):not([type='checkbox'], [type='range']) {
+  width: 100%;
+  border: 1px solid #414a56;
+  background: #101419;
+  color: var(--text);
+  min-height: 44px;
+  border-radius: 8px;
+  padding: 0.68rem;
+  margin: 0.32rem 0 0.65rem;
+  font-size: 1rem;
+}
+.training :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.training .btn {
+  background: var(--gold);
+  color: #18140a;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 0.65rem 1.15rem;
+  font:
+    600 0.96rem 'IBM Plex Sans',
+    sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.training [role='alert'] {
+  color: var(--danger);
+}
+.training [role='status']:not(:empty) {
+  color: var(--success);
+}
+.accessGrid {
+  display: grid;
+  grid-template-columns: 1fr minmax(330px, 1.3fr);
+  align-items: start;
+  max-width: 1190px;
+  margin: auto;
+  gap: 7%;
+  padding: 7vh 5%;
+}
+.introduction {
+  padding-top: 3.5rem;
+  container-type: inline-size;
+}
+.eyebrow {
+  font: 500 0.76rem var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.introduction h1 {
+  font: 800 min(18cqi, 5rem)/0.96 var(--display);
+  text-transform: uppercase;
+  margin: 1.4rem 0;
+}
+.introduction em {
+  font-style: normal;
+  display: block;
+}
+.introduction p {
+  max-width: 35ch;
+  font-size: 1.1rem;
+  margin: 1.3rem 0;
+}
+.accessCard,
+.training .hub article,
+.training .numbers > div,
+.hubEditor {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(1rem, 2vw, 1.55rem);
+}
+.accessCard {
+  box-shadow: 0 18px 56px #0003;
+}
+.switch {
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 10px;
+}
+.switch a {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+  padding: 0.6rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.switch a[aria-current] {
+  background: var(--alt);
+  color: var(--gold);
+  border-radius: 7px;
+}
+.accessCard p {
+  margin: 1rem 0;
+}
+.accessCard .btn {
+  width: 100%;
+  margin-top: 0.8rem;
+}
+.training .hubTabs {
+  margin: 1.3rem 0 1.6rem;
+  padding: 0.35rem;
+  border-radius: 12px;
+  background: #12171d;
+  border: 1px solid var(--line);
+  gap: 0.15rem;
+}
+.hub .hubTabs button:not(.btn) {
+  flex: auto;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.89rem;
+  min-height: 44px;
+}
+.hub .hubTabs button[aria-pressed='true']:not(.btn),
+.hub .hubTabs button:not(.btn):hover {
+  background: #30291d;
+  color: var(--gold);
+}
+.training .numbers > div {
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+.training .numbers strong {
+  color: var(--gold);
+  font-size: 2.15rem;
+  letter-spacing: 0.015em;
+}
+.training .hubGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.training form .hubGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.week {
+  display: flex;
+  gap: 0.35rem;
+}
+.week span {
+  flex: 1;
+  text-align: center;
+  padding: 0.6rem 0;
+  border-radius: 6px;
+  background: var(--alt);
+  font: 500 0.8rem var(--mono);
+}
+.week [data-active='true'] {
+  background: var(--gold);
+  color: var(--ink);
+}
+.training dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.training dt::first-letter {
+  text-transform: uppercase;
+}
+.training dd {
+  text-align: right;
+}
+.training .chart svg {
+  width: 100%;
+  max-height: 340px;
+  margin: 0.5rem auto;
+  display: block;
+  cursor: crosshair;
+}
+.chart text {
+  fill: var(--muted);
+  font-size: 15px;
+}
+.chart output,
+.chart strong {
+  color: var(--gold);
+  font-weight: 600;
+}
+.chart input {
+  accent-color: var(--gold);
+}
+.training .hub .launcher:not(.btn) {
+  display: grid;
+  place-items: center;
+  background: var(--gold);
+  border: 0;
+  border-radius: 50%;
+  width: 56px;
+  height: 56px;
+  margin-left: auto;
+  box-shadow: 0 6px 24px #0006;
+}
+.training .launcher svg {
+  color: #15120b;
+}
+.training .launcher:hover {
+  transform: translateY(-2px);
+}
+.training .coach {
+  background: transparent;
+  max-height: 95dvh;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  box-shadow: none;
+  padding: 0;
+  border: 0;
+}
+.chatPanel {
+  width: min(24rem, 100vw - 2rem);
+  margin-bottom: 0.7rem;
+  border: 1px solid #44505b;
+  background: #141a20;
+  padding: 1rem;
+  border-radius: 16px;
+  box-shadow: 0 20px 52px #0008;
+  max-height: calc(93dvh - 72px);
+  overflow: auto;
+}
+.chatTools strong {
+  flex: 1;
+}
+.training .chatPanel button:not(.btn) {
+  font-size: 0.86rem;
+  padding: 0.5rem;
+  margin: 0.12rem;
+  border-radius: 9px;
+}
+.chatPanel button:hover svg {
+  color: var(--ink);
+}
+.chatPanel textarea {
+  height: 66px;
+  min-height: 0;
+}
+.transcript p {
+  padding: 0.75rem;
+  background: var(--alt);
+  border-radius: 12px;
+  color: var(--text);
+}
+.transcript .question {
+  margin-left: 12%;
+  background: #382d1a;
+  color: #ffda94;
+}
+@media (max-width: 760px) {
+  .accessGrid {
+    display: block;
+    padding: 1rem;
+  }
+  .introduction {
+    padding: 0;
+  }
+  .introduction p,
+  .introduction span,
+  .hubTop span {
+    display: none;
+  }
+  .introduction h1 {
+    font-size: min(13cqi, 3rem);
+    margin: 0.5rem 0 1.2rem;
+  }
+  .introduction em {
+    display: inline;
+  }
+  .hub .hubTabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .hub .hubTabs button:not(.btn) {
+    padding: 0.3rem;
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+  .hub .hubTabs button:nth-child(6) {
+    font-size: clamp(0.625rem, 2.85vw, 0.8rem);
+    padding: 0;
+  }
+  .hub .numbers > div {
+    flex: 1 1 40%;
+  }
+  .training .hubGrid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .training * {
+    transition: none;
+    animation: none;
+  }
+}
+@media print {
+  .training .hubTop,
+  .training .coach {
+    display: none;
+  }
+  .training[data-theme] {
+    --text: #000;
+    --surface: #fff;
+    --muted: #333;
+    --gold: #704600;
+    --bg: white;
+  }
+}
+
+.training .numbers {
+  align-items: stretch;
+}

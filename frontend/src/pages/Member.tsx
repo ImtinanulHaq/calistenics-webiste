@@ -108,13 +108,7 @@ export default function Member({ page }: { page: string }) {
           query.removeQueries({ queryKey: ['admin'] })
           query.removeQueries({ queryKey: ['me'] })
           await query.invalidateQueries({ queryKey: ['site'] })
-          const hub = new URLSearchParams(location.search).get('next') === 'hub'
-          query.removeQueries({ queryKey: ['hub'] })
-          nav(
-            hub && result.next === 'account'
-              ? '/performance-hub'
-              : '/' + result.next + (hub && result.next === 'verify-otp' ? '?next=hub' : ''),
-          )
+          nav('/' + result.next)
           return
         }
         if (action === 'resend') tick(60)

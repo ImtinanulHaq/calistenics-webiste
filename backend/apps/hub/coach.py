@@ -17,6 +17,37 @@ def configured():
     return bool(os.getenv("GROQ_API_KEY", "").strip())
 
 
+def relevant(result, q):
+    words = set(re.findall("[a-z]{3,}", q)) - {
+        "the",
+        "my",
+        "how",
+        "has",
+        "this",
+        "month",
+        "improved",
+        "compare",
+        "with",
+        "last",
+        "previous",
+    }
+    entries = [
+        (k, v)
+        for k, v in result["series"].items()
+        if k.startswith(("Skill", "Exercise"))
+    ]
+    entries.sort(
+        key=lambda x: (any(w in x[0].lower() for w in words), x[1]["points"][-1][0]),
+        reverse=True,
+    )
+    return {
+        k: {f: v[f] for f in ["first", "current", "best", "change"]}
+        for k, v in entries[:7]
+        if any(w in k.lower() for w in words)
+        or re.search("compare|progress|improve|performance|records", q)
+    }
+
+
 def context(user, question):
     q = question.lower()
     days = (
@@ -28,7 +59,7 @@ def context(user, question):
     )
     end = today()
     start = end - DAY * (days - 1)
-    if "this month" in q:
+    if "month" in q and days != 90:
         start = end.replace(day=1)
     ctx = {}
     references = live().filter(
@@ -57,6 +88,19 @@ def context(user, question):
         minor=not user.age or user.age < 18,
     )
     result = report(user, start, end)
+    if "previous month" in q or "last month" in q:
+        prev = end.replace(day=1) - DAY
+        previous = report(user, prev.replace(day=1), prev)
+        ctx["previousMonth"] = {
+            "period": [str(prev.replace(day=1)), str(prev)],
+            "workouts": dict(previous["counts"]),
+            "metrics": relevant(previous, q),
+        }
+    if nutrition or re.search(r"body|weight|height|recovery|recovering|measure", q):
+        ctx["age"] = user.age
+        ctx["measurements"] = {
+            k: v["current"] for k, v in result["series"].items() if k.startswith("Body")
+        }
     if nutrition:
         ctx["estimatedMeals"] = list(result["meals"].items())[-7:]
         ctx["body"] = {
@@ -70,13 +114,25 @@ def context(user, question):
             "sleep": p.get("sleep"),
             "limitations": bool(p.get("limitations")),
         }
-        matches = {
-            k: {f: v[f] for f in ["first", "current", "best", "change"]}
-            for k, v in result["series"].items()
-            if not k.startswith("Body")
-            and any(word in k.lower() for word in re.findall("[a-z]{4,}", q))
-        }
-        ctx["logged"] = dict(list(matches.items())[:10])
+        ctx["logged"] = relevant(result, q)
+        if re.search("next|program|focus|improve|training|progress", q):
+            ctx["training"] = {
+                k: p[k]
+                for k in (
+                    "gym",
+                    "calisthenics",
+                    "equipment",
+                    "frequency",
+                    "assessment",
+                    "skills",
+                    "preferences",
+                )
+                if k in p
+            }
+        if re.search("recover|rest|pain|sleep", q):
+            ctx["recovery"].update(
+                {k: p[k] for k in ("activity", "recovery", "limitations") if k in p}
+            )
         ctx["skills"] = [
             {key: s.data.get(key) for key in ("name", "stage", "target", "aim")}
             for s in rows.filter(kind="skill").order_by("-created")[:8]
@@ -101,16 +157,16 @@ def context(user, question):
 _slot = Lock()
 
 
-def answer(user, question):
+def answer(user, question, thread="default"):
     if not _slot.acquire(blocking=False):
         raise ValidationError("Coach is busy. Try again shortly.")
     try:
-        return _answer(user, question)
+        return _answer(user, question, thread)
     finally:
         _slot.release()
 
 
-def _answer(user, question):
+def _answer(user, question, thread):
     if not configured():
         raise ValidationError(
             "AI Coach is unavailable. Your training tools still work."
@@ -124,7 +180,10 @@ def _answer(user, question):
         size = max(1500, min(12000, int(os.getenv("GROQ_CONTEXT_CHARS", "6000"))))
         data = context(user, question)
         memory = []
-        for m in rows.filter(kind="chat").order_by("-created")[:4]:
+        history = rows.filter(kind="chat", data__thread=thread)
+        if thread == "default":
+            history = history | rows.filter(kind="chat", data__thread__isnull=True)
+        for m in history.order_by("-created")[:4]:
             memory.append([m.data["question"][:220], m.data["answer"][:300]])
         prompt = json.dumps(
             {"records": data, "previous_unverified": memory[::-1]}, ensure_ascii=False

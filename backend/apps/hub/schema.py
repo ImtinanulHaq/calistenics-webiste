@@ -30,6 +30,10 @@ class Goal(s.Serializer):
 
 
 class Profile(s.Serializer):
+    preferences = text()
+    skills = text()
+    recovery = text()
+    target_weight = number(700)
     avatar = text(400000)
 
     def validate_avatar(self, value):
@@ -185,7 +189,13 @@ class Meal(s.Serializer):
 
 
 class Body(s.Serializer):
-    kg = s.FloatField(min_value=1, max_value=700)
+    kg = s.FloatField(min_value=1, max_value=700, required=False)
+
+    def validate(self, d):
+        if not set(d).intersection({"kg", "height", "fat", "waist", "chest"}):
+            raise s.ValidationError("Add a body measurement.")
+        return d
+
     height = number(275)
     fat = number(100)
     waist = number(400)
@@ -194,6 +204,7 @@ class Body(s.Serializer):
 
 
 class Message(s.Serializer):
+    thread = s.RegexField(r"^(?:default|[a-f0-9-]{36})$", default="default")
     question = s.CharField(max_length=1200)
 
 

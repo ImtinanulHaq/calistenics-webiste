@@ -68,9 +68,11 @@ def index(r, route=""):
 
     item = find("pages", key)
     title = key.replace("-", " ").title()
-    valid = path in [""] + PUBLIC + PRIVATE or (
-        len(parts) == 1 and bool(item) and key != "404"
-    )
+    valid = path in [
+        "",
+        "performance-hub/sign-in",
+        "performance-hub/sign-up",
+    ] + PUBLIC + PRIVATE or (len(parts) == 1 and bool(item) and key != "404")
     if len(parts) == 2 and key in DETAIL:
         item = find(key, parts[1])
         valid = bool(item)
@@ -180,7 +182,7 @@ def index(r, route=""):
     if valid:
         get_token(r)
         script = guest
-        if r.user.is_authenticated:
+        if r.user.is_authenticated and key != "performance-hub":
             script = json_script(
                 {**b, **bundle, "user": profile(r.user)}, "initial-site"
             )

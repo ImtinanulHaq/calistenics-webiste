@@ -42,6 +42,7 @@ export type Item = {
 }
 export type Person = { id: string; name: string; bio: string }
 export type User = Person & {
+  created?: string
   role: string
   email: string
   age: number

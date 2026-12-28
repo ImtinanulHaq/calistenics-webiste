@@ -69,7 +69,7 @@ const forms = new Map<string, Field[]>([
     ],
   ],
 ])
-const assessment = [
+export const assessment = [
   'Push-ups',
   'Pull-ups',
   'Dips',
@@ -80,7 +80,7 @@ const assessment = [
   'Handstand seconds',
   'Muscle-ups',
 ]
-const steps: Field[][] = [
+export const steps: Field[][] = [
   [
     ['gender', 'Gender'],
     ['country', 'Country'],
@@ -91,10 +91,14 @@ const steps: Field[][] = [
     ['equipment', 'Available equipment'],
     ['gym', 'Gym experience'],
     ['calisthenics', 'Calisthenics experience'],
+    ['preferences', 'Training preferences'],
+    ['skills', 'Current skills'],
+    ['target_weight', 'Target weight (kg)', 'number'],
     ['background', 'Your background', 'textarea'],
   ],
   [['lever', 'Front lever progression']],
   [
+    ['recovery', 'Recovery preferences'],
     ['limitations', 'Injuries, pain, limitations or recovery concerns', 'textarea'],
     ['sleep', 'Hours of sleep', 'number'],
     ['activity', 'Daily activity level'],
@@ -105,7 +109,7 @@ const steps: Field[][] = [
     ],
   ],
 ]
-function Fields({
+export function Fields({
   fields,
   values,
   change,

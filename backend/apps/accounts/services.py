@@ -36,7 +36,14 @@ class Input(serializers.Serializer):
 def start(r, purpose, email, payload):
     limit("send-ip" + ip(r), int(os.getenv("SEND_LIMIT", "15")), 3600)
     limit(
-        ("login-cooldown" if purpose in ("member", "staff") else "cooldown") + email,
+        (
+            "hub-cooldown"
+            if purpose == "hub"
+            else "login-cooldown"
+            if purpose in ("member", "staff")
+            else "cooldown"
+        )
+        + email,
         1,
         60,
     )
@@ -119,8 +126,15 @@ def attempt(r, data, action):
         if c.verified:
             return invalid
         code = data.get("code", "")
-        if c.purpose == "member" and (
-            not u or u.staff or str(u.version) != c.payload.get("version")
+        if (c.purpose == "hub") != getattr(r, "hub_scope", False) and c.purpose in (
+            "member",
+            "staff",
+            "hub",
+            "totp",
+        ):
+            return invalid
+        if c.purpose in ("member", "hub") and (
+            not u or u.role != "member" or str(u.version) != c.payload.get("version")
         ):
             return invalid
         if c.purpose in ["staff", "totp"] and (
@@ -180,9 +194,10 @@ def auth(r, action):
     if action == "reset":
         return start(r, action, email, {})
     if action == "login":
+        hub = getattr(r, "hub_scope", False)
         limit("login-ip" + ip(r), 30, 900)
         u = authenticate(r, email=email, password=pwd)
-        if not u:
+        if not u or (hub and u.role != "member"):
             audit(r, "login rejected")
             try:
                 limit(
@@ -205,7 +220,9 @@ def auth(r, action):
                 raise
             raise ValidationError("Invalid email or password.")
         if not u.staff:
-            return start(r, "member", email, {"version": str(u.version)})
+            return start(
+                r, "hub" if hub else "member", email, {"version": str(u.version)}
+            )
         if u.factor:
             Challenge.objects.filter(email=u.email, purpose="totp").delete()
             c = Challenge.objects.create(

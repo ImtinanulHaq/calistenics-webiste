@@ -2,6 +2,18 @@ import { useQuery } from '@tanstack/react-query'
 import { api, useSite } from '../../services/api'
 export type Values = Record<string, string | number | boolean>
 export type Data = {
+  thread?: string
+  sleep?: number
+  gender?: string
+  country?: string
+  city?: string
+  recovery?: string
+  limitations?: string
+  activity?: string
+  target_weight?: number
+  baseline?: number
+  aim?: number
+  deadline?: string
   avatar?: string
   target?: string
   quality?: string
@@ -53,12 +65,13 @@ export type Report = {
 export function pathFor(path: string, id?: string) {
   return 'hub/' + path + (path.includes('?') ? '&' : '?') + 'owner=' + id
 }
-export function useHub<T>(path: string) {
+export function useHub<T>(path: string, enabled = true) {
   const { user } = useSite()
   return useQuery({
     queryKey: ['hub', user?.id, path],
     queryFn: ({ signal }) => api<T>(pathFor(path, user?.id), undefined, 'GET', signal),
     gcTime: 0,
+    enabled,
     staleTime: 0,
     retry: false,
   })

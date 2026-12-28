@@ -34,7 +34,7 @@ class User(AbstractBaseUser):
 
     @property
     def staff(self):
-        return self.role != "member"
+        return self.role in {"editor", "admin", "owner"}
 
     def get_session_auth_hash(self):
         return self._get_session_auth_hash() + self.version.hex

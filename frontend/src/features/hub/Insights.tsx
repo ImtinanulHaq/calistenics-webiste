@@ -1,3 +1,4 @@
+import { Charts } from './Charts'
 import { useState } from 'react'
 import { monthStart, add, useHub, type Report, type Row } from './model'
 export function Stats({ counts }: { counts: Report['counts'] }) {
@@ -126,6 +127,7 @@ export function Insights({
                 {start} — {end} · Streak counts completed days, allowing recovery days. Plan
                 completion counts fully completed scheduled sessions.
               </p>
+              <Charts key={range} report={r} start={start} end={end} />
               <Stats counts={r.counts} />
               <h3>Goals</h3>
               {r.goals.map((g, i) => (
@@ -153,51 +155,18 @@ export function Insights({
               {r.milestones.map((x, i) => (
                 <p key={i}>{x.join(' · ')}</p>
               ))}
-              <h3>Progress & personal records</h3>
-              <p>
-                Compare the first and latest entries in this period. Peaks are logged maximums. Each
-                point represents one observation.
-              </p>
+              <h3>Personal records in range</h3>
               <div className="hubGrid">
-                {Object.entries(r.series).map(([name, s]) => {
-                  const low = Math.min(...s.points.map((p) => p[1]))
-                  return (
+                {Object.entries(r.series)
+                  .filter(([k]) => /^(Skill|Exercise)/.test(k))
+                  .map(([name, s]) => (
                     <article key={name}>
-                      <h4>{name}</h4>
-                      <strong>
-                        {s.first} → {s.current} {s.change !== null && ' · ' + s.change + '%'}
-                      </strong>
+                      <strong>{name}</strong>
                       <p>
-                        Peak {s.best} · {s.points.find((p) => p[1] === s.best)?.[0]}
+                        {s.first} → {s.current} · Peak {s.best}
                       </p>
-                      {s.points.length > 1 && (
-                        <svg viewBox="0 0 300 74" aria-label={name + ' trend'} role="img">
-                          <polyline
-                            points={s.points
-                              .map((p, i) =>
-                                [
-                                  3 + (294 * i) / (s.points.length - 1),
-                                  70 - (64 * (p[1] - low)) / (s.best - low || 1),
-                                ].join(','),
-                              )
-                              .join(' ')}
-                            stroke="currentColor"
-                            strokeWidth="3"
-                            fill="none"
-                          />
-                        </svg>
-                      )}
-                      <details>
-                        <summary>View data</summary>
-                        {s.points.map(([date, n], i) => (
-                          <p key={i}>
-                            {date} · {n}
-                          </p>
-                        ))}
-                      </details>
                     </article>
-                  )
-                })}
+                  ))}
               </div>
             </>
           )}

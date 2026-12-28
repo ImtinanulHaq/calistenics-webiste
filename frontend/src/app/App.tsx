@@ -1,7 +1,7 @@
 import { PageCopy } from '../components/PageCopy'
 import { useContext, lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Navigate, Routes, Route, useLocation, Link } from 'react-router-dom'
+import { Routes, Route, useLocation, Link } from 'react-router-dom'
 import { Nav, Footer } from '../layouts/Nav'
 import Home from '../pages/Home'
 import { Context, loadSite } from '../services/api'
@@ -53,12 +53,13 @@ export default function App() {
   if (isLoading) return <Loading />
   if (!data)
     return <ErrorPage message={navigator.onLine ? 'Service unavailable' : 'You are offline'} />
+  const inHub = pathname.split('/')[1] === 'performance-hub'
   return (
     <Context.Provider value={data}>
       <a href="#main" className="skip">
         Skip to content
       </a>
-      <Nav />
+      {!inHub && <Nav />}
       <Suspense
         fallback={
           <main id="main">
@@ -68,17 +69,12 @@ export default function App() {
       >
         <main id="main">
           <Routes>
-            <Route
-              path="/performance-hub"
-              element={
-                data.user ? <Hub key={data.user.id} /> : <Navigate replace to="/login?next=hub" />
-              }
-            />
+            <Route path="/performance-hub/*" element={<Hub />} />
             <Route path="/" element={<Home />} />
             <Route
               path="/admin"
               element={
-                data.user && data.user.role !== 'member' ? (
+                data.user && ['owner', 'admin', 'editor'].includes(data.user.role) ? (
                   <Admin />
                 ) : (
                   <ErrorPage code="403" message="403 · Staff access only" />
@@ -97,7 +93,7 @@ export default function App() {
             <Route path="*" element={<Public key={pathname} />} />
           </Routes>
         </main>
-        <Footer />
+        {!inHub && <Footer />}
       </Suspense>
     </Context.Provider>
   )

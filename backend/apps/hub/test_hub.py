@@ -16,7 +16,7 @@ from .models import Record
 
 pytestmark = pytest.mark.django_db(transaction=True)
 base = "/api/v1/hub/"
-auth = "/api/v1/auth/"
+auth = base + "auth/"
 
 
 @pytest.fixture
@@ -24,11 +24,14 @@ def client():
     cache.clear()
     u = account()
     c = APIClient()
-    c.force_login(u)
+    assert (
+        c.post(
+            auth + "login/", dict(email=u.email, password="test-only-long-passphrase")
+        ).status_code
+        == 200
+    )
     assert c.get(base + "summary/").status_code == 403
-    session = c.session
-    session.update(dict(email_verified=True, start=time.time()))
-    session.save()
+    assert c.post(auth + "verify/", dict(code=code())).status_code == 200
     return c
 
 
@@ -46,17 +49,17 @@ def test_sessions():
     creds = {"email": u.email, "password": "test-only-long-passphrase"}
     c = APIClient()
     assert c.post(auth + "login/", {**creds, "password": "wrong"}).status_code == 400
-    assert c.post(auth + "login/", creds).json()["purpose"] == "member"
+    assert c.post(auth + "login/", creds).json()["purpose"] == "hub"
     assert c.get(base + "summary/").status_code == 403
     assert c.post(auth + "resend/").status_code == 429
     cache.clear()
     assert c.post(auth + "resend/").status_code == 200
     token = code()
     assert c.post(auth + "verify/", {"code": token}).status_code == 200
-    cookie = c.cookies["sessionid"]
+    cookie = c.cookies["crew_hub"]
     assert cookie["httponly"] and cookie["max-age"] > 86400
     restart = APIClient()
-    restart.cookies["sessionid"] = cookie.value
+    restart.cookies["crew_hub"] = cookie.value
     assert restart.get(base + "summary/").status_code == 200
     assert c.post(auth + "verify/", {"code": token}).status_code == 400
     other = APIClient()
@@ -82,7 +85,9 @@ def test_sessions():
 
 
 def test_absolute(client):
-    session = client.session
+    from django.contrib.sessions.backends.db import SessionStore
+
+    session = SessionStore(client.cookies["crew_hub"].value)
     session["start"] = time.time() - 181 * 86400
     session.save()
     assert client.get(base + "summary/").status_code == 403
@@ -200,3 +205,140 @@ def test_chat(client, monkeypatch):
     create(client, "chat", message, 400)
     assert client.delete(base + "chat/").status_code == 200
     assert client.get(base + "chat/").json() == []
+
+
+def test_independent_sessions():
+    cache.clear()
+    admin = account("owner")
+    c = APIClient()
+    site = "/api/v1/auth/"
+    admin_creds = dict(email=admin.email, password="test-only-long-passphrase")
+    assert c.post(auth + "login/", admin_creds).status_code == 400
+    assert c.post(site + "login/", admin_creds).status_code == 200
+    assert c.post(site + "verify/", dict(code=code())).status_code == 200
+    dashboard = "/api/v1/admin/overview/"
+    assert c.get(dashboard).status_code == 200
+    assert c.get(base + "summary/").status_code == 403
+    assert c.get(auth + "session/").json()["user"] is None
+    c.cookies["crew_hub"] = c.cookies["sessionid"].value
+    assert c.get(base + "export/").status_code == 403
+    registration = dict(
+        name="Trainee",
+        email="hub@example.org",
+        age=19,
+        password="test-only-long-passphrase",
+        confirmation="test-only-long-passphrase",
+        role="owner",
+        is_staff=True,
+        profile=dict(level="Advanced", goals=[]),
+        body=dict(kg=70),
+    )
+    assert (
+        c.post(auth + "signup/", dict(registration, age=6), format="json").status_code
+        == 400
+    )
+    assert (
+        c.post(
+            auth + "signup/", dict(registration, email=admin.email), format="json"
+        ).status_code
+        == 400
+    )
+    assert c.post(auth + "signup/", registration, format="json").status_code == 201
+    member = User.objects.get(email=registration["email"])
+    assert not member.staff and member.record_set.count() == 2
+    assert c.get(base + "summary/").status_code == 403
+    assert (
+        c.post(
+            auth + "login/", dict(email=member.email, password=registration["password"])
+        ).status_code
+        == 200
+    )
+    assert c.post(auth + "verify/", dict(code=code())).status_code == 200
+    assert c.get(dashboard).status_code == 200
+    assert c.get(auth + "session/").json()["user"]["email"] == member.email
+    assert c.get(base + "summary/?owner=" + str(admin.pk)).status_code == 403
+    only = APIClient()
+    only.cookies["crew_hub"] = c.cookies["crew_hub"].value
+    only.cookies["sessionid"] = c.cookies["crew_hub"].value
+    assert only.get(dashboard).status_code == 403
+    assert only.get(base + "summary/").status_code == 200
+    assert c.post(auth + "logout/").status_code == 200
+    assert c.get(dashboard).status_code == 200
+    assert only.get(base + "summary/").status_code == 403
+    assert (
+        APIClient(enforce_csrf_checks=True)
+        .post(auth + "signup/", registration, format="json")
+        .status_code
+        == 403
+    )
+
+
+def test_coach_threads_and_reporting(client, monkeypatch):
+    from .coach import context
+
+    u = User.objects.get()
+    p = create(
+        client,
+        "profile",
+        dict(level="Intermediate", goals=[], ai=True, city="private city", sleep=7),
+    )
+    create(client, "body", dict(kg=71, height=175))
+    create(client, "body", dict(waist=83))
+    earlier = today().replace(day=1) - DAY
+    for day, reps in [(earlier, 3), (today(), 5)]:
+        create(
+            client,
+            "workout",
+            dict(
+                name="Pull",
+                minutes=30,
+                exercises=[dict(name="Pull-up", status="Completed", sets=2, reps=reps)],
+            ),
+            day=str(day),
+        )
+    summary = client.get(base + "overview/").json()
+    assert summary["streak"] == 2
+    assert summary["hours"] == 1 and summary["completed"] == 2
+    assert summary["body"]["kg"][0] == 71
+    q = "Compare my pull-ups with the previous month"
+    ctx = context(u, q)
+    assert ctx["previousMonth"]["metrics"]["Exercise · Pull-up · reps"]["current"] == 3
+    assert ctx["logged"]["Exercise · Pull-up · reps"]["current"] == 5
+    assert "private city" not in str(ctx)
+    stats = client.get(base + "report/?start=" + str(today())).json()
+    assert stats["series"]["Daily · Repetitions"]["current"] == 10
+    assert stats["series"]["Daily · Training hours"]["current"] == 0.5
+    monkeypatch.setenv("GROQ_API_KEY", uuid4().hex)
+    first, second = str(uuid4()), str(uuid4())
+    other = User.objects.create(name="Other", email="two@example.org")
+    Record.objects.create(
+        kind="chat",
+        owner=other,
+        day=today(),
+        data={"thread": first, "answer": "other account", "question": "never send"},
+    )
+    sent = []
+
+    class Fake:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": "Thread reply"}}]}
+
+    def respond(url, **kwargs):
+        sent.append(str(kwargs["json"]))
+        return Fake()
+
+    monkeypatch.setattr(requests, "post", respond)
+    for key in [first, second, first]:
+        create(client, "chat", dict(thread=key, question=q))
+    assert "Thread reply" not in sent[1] and "Thread reply" in sent[2]
+    assert "other account" not in str(sent)
+    assert len(client.get(base + "threads/").json()) == 2
+    assert client.delete(base + "chat/?thread=" + first).status_code == 200
+    assert len(client.get(base + "chat/").json()) == 1 and other.record_set.count() == 1
+    assert client.get(base + "history/?parent=" + str(other.pk)).json() == []
+    assert client.get(base + "summary/").json()["records"][0]["id"] == p["id"]

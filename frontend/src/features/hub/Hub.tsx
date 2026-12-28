@@ -15,7 +15,9 @@ import {
   type Report,
 } from './model'
 import { Editor } from './Editor'
-import { Insights, History, Stats } from './Insights'
+import { Insights, History } from './Insights'
+import { Portal } from './Portal'
+import { Dashboard, Profile } from './Profile'
 import { Coach } from './Coach'
 import './hub.css'
 
@@ -40,13 +42,20 @@ function HubTitle() {
   )
 }
 export default function Hub() {
+  return (
+    <Portal>
+      <Journal />
+    </Portal>
+  )
+}
+function Journal() {
   const { data, error } = useHub<Summary>('summary')
   return (
     <div className="hub">
       <HubTitle />
       {error ? (
         <p role="alert">
-          {error.message} <Link to="/account">Account & sign out</Link>
+          {error.message} <a href="/performance-hub">Reload session</a>
         </p>
       ) : data ? (
         <Workspace {...data} />
@@ -61,8 +70,7 @@ function Workspace({ today, records, ai }: Summary) {
   const cache = useQueryClient()
   const [view, tab] = useState('Overview'),
     [day, date] = useState(today),
-    [entry, editor] = useState<Row>(),
-    [chat, toggle] = useState(false)
+    [entry, editor] = useState<Row>()
   const [busy, wait] = useState(false),
     [error, fail] = useState(''),
     [message, say] = useState('')
@@ -259,7 +267,7 @@ function Workspace({ today, records, ai }: Summary) {
         </>
       ) : (
         <>
-          <div className="hubActions" aria-label="Training sections">
+          <div className="hubActions hubTabs" aria-label="Training sections">
             {tabs.map((x) => (
               <button key={x} aria-pressed={x === view} onClick={() => go(x)}>
                 {x}
@@ -292,51 +300,7 @@ function Workspace({ today, records, ai }: Summary) {
                 <button onClick={() => edit(draft('body', today))}>Log weight</button>
                 <button onClick={() => edit(draft('meal', today))}>Log meal</button>
               </div>
-              <h3>Goals</h3>
-              {profile?.data.goals?.map((g, i) => (
-                <p key={i}>
-                  {g.priority} · {g.name} {g.current} → {g.target} {g.deadline}
-                </p>
-              ))}
-              <h3>Last 30 days</h3>
-              {recent.data ? <Stats counts={recent.data.counts} /> : recent.error?.message}
-              {recent.data && (
-                <>
-                  <p>{recent.data.advice.Training}</p>
-                  <h3>Recent peaks</h3>
-                  {Object.entries(recent.data.series)
-                    .filter(([name]) => !name.startsWith('Body'))
-                    .map(([name, s]) => [s.points.find((p) => p[1] === s.best)?.[0], name, s.best])
-                    .sort((a, b) => String(b[0]).localeCompare(String(a[0])))
-                    .slice(0, 4)
-                    .map(([d, n, v]) => (
-                      <p key={String(n)}>
-                        {d} · {n} · {v}
-                      </p>
-                    ))}
-                  {!recent.data.counts.Sessions && (
-                    <p>Choose a program or log a custom workout to start your training history.</p>
-                  )}
-                </>
-              )}
-              {tracks.length > 0 && (
-                <>
-                  <h3>Skills in progress</h3>
-                  {tracks.map((s) => (
-                    <p key={s.id}>
-                      {s.data.name} · {s.data.stage} → {s.data.target}
-                    </p>
-                  ))}
-                </>
-              )}
-              <h3>Active programs</h3>
-              {plans
-                .filter((p) => p.data.status === 'Active' && p.data.end! >= today)
-                .map((p) => (
-                  <p key={p.id}>
-                    {p.data.name} · {p.day} – {p.data.end}
-                  </p>
-                ))}
+              <Dashboard today={today} records={records} recent={recent.data} />
             </>
           )}
           {view === 'Programs' && (
@@ -524,10 +488,11 @@ function Workspace({ today, records, ai }: Summary) {
           {view === 'Profile' && (
             <>
               <h2>Training profile</h2>
+              <Profile today={today} records={records} />
               <p>
                 {user?.name} · {user?.email}
               </p>
-              <Link to="/account">Account, security & sessions</Link>
+
               <div className="hubActions">
                 <button onClick={setup}>Edit assessment & goals</button>
                 <button
@@ -579,22 +544,17 @@ function Workspace({ today, records, ai }: Summary) {
               </details>
             </>
           )}
-          <aside className="coach">
-            {chat && (
-              <Coach
-                today={today}
-                enabled={ai}
-                consent={profile?.data.ai}
-                send={save}
-                clear={() => remove('chat')}
-                error={error}
-                busy={busy}
-              />
-            )}
-            <button className="btn" aria-expanded={chat} onClick={() => toggle(!chat)}>
-              {chat ? 'Close coach' : 'AI Coach'}
-            </button>
-          </aside>
+          <Coach
+            today={today}
+            enabled={ai}
+            consent={profile?.data.ai}
+            send={save}
+            remove={(thread) =>
+              run(() => api(pathFor('chat?thread=' + thread, user?.id), {}, 'DELETE'))
+            }
+            error={error}
+            busy={busy}
+          />
         </>
       )}
       {error && <p role="alert">{error}</p>}

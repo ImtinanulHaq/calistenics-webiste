@@ -38,7 +38,9 @@ const click = (name) =>
 const mail = "http://127.0.0.1:8025/api/v1";
 const seen = new Set();
 async function otp(email) {
-  await page.waitForURL((url) => url.pathname === "/verify-otp");
+  await page.waitForURL((url) =>
+    ["/verify-otp", "/performance-hub/sign-in"].includes(url.pathname),
+  );
   for (let i = 0; i < 35; i++) {
     const { messages } = await fetch(mail + "/messages").then((r) => r.json());
     const item = messages.find(
@@ -82,12 +84,6 @@ try {
       "',name='Test',role='owner');u.set_password(sys.stdin.read());u.save()",
     pwd,
   );
-  shell(
-    "from apps.accounts.models import User;import sys;u=User(email='" +
-      member +
-      "',name='Member',age=23);u.set_password(sys.stdin.read());u.save()",
-    pwd,
-  );
   await login(staff, pwd);
   console.log("staff login passed");
   await page.goto("/admin");
@@ -120,18 +116,31 @@ try {
     timeout: 20000,
   });
   console.log("media upload passed");
-  await page.goto("/account");
-  await click("Sign out");
-  await page.waitForURL("**/login");
   await page.goto("/performance-hub");
-  await page.waitForURL("**/login?next=hub");
+  await page.waitForURL("**/performance-hub/sign-in");
+  await page.getByRole("link", { name: "Sign up", exact: true }).click();
+  await fill("name", "Member");
+  await fill("age", "23");
+  await fill("email", member);
+  await fill("password", pwd);
+  await fill("confirmation", pwd);
+  await click("Continue");
+  await page
+    .getByRole("combobox", { name: "Training level" })
+    .selectOption("Intermediate");
+  await page.getByLabel("Country").fill("Pakistan");
+  await page.getByLabel("Weight (kg)", { exact: true }).fill("70");
+  await click("Continue");
+  await click("Create account");
+  await page.waitForURL("**/performance-hub/sign-in");
+  await expect(page.getByText(/Account created/)).toBeVisible();
   await fill("email", member);
   await fill("password", pwd);
   await click("Sign in");
   await otp(member);
   await page.waitForURL("**/performance-hub");
   const cookie = (await page.context().cookies()).find(
-    (c) => c.name === "sessionid",
+    (c) => c.name === "crew_hub",
   );
   expect(
     cookie.httpOnly && cookie.expires > Date.now() / 1000 + 86400,
@@ -143,16 +152,36 @@ try {
       storageState: { cookies: [cookie], origins: [] },
     });
     await reopened.goto("/performance-hub");
-    await expect(reopened.getByText("Start assessment")).toBeVisible();
+    await expect(reopened.getByText("Welcome, Member")).toBeVisible();
+    expect(
+      (await reopened.request.get("/api/v1/admin/overview/")).status(),
+    ).toBe(403);
+    await reopened.goto("/admin");
+    await expect(
+      reopened.getByRole("heading", { name: /403/ }).first(),
+    ).toBeVisible();
+    expect((await page.request.get("/api/v1/admin/overview/")).status()).toBe(
+      200,
+    );
   } finally {
     await second.close();
   }
-  await click("Start assessment");
+  await click("AI Coach");
+  await expect(page.getByRole("dialog", { name: "AI Coach" })).toBeVisible();
+  await click("Minimize coach");
+  await click("Profile");
+  await expect(page.getByText("Pakistan", { exact: true })).toBeVisible();
+  await click("Edit assessment & goals");
+  await page.getByLabel("City").fill("Faisalabad");
   await click("Continue");
   await click("Continue");
   await click("Save record");
   const saved = () => expect(page.getByText("Record saved.")).toBeVisible();
   await saved();
+  await page.reload();
+  await click("Profile");
+  await expect(page.getByText("Faisalabad", { exact: true })).toBeVisible();
+  await click("Workout");
   await click("Custom workout");
   await page.getByLabel("Exercise", { exact: true }).fill("Bench dip");
   await page.getByLabel("Completed", { exact: true }).check();
@@ -161,9 +190,14 @@ try {
   await saved();
   await page.reload();
   await click("Analytics");
-  await expect(
-    page.getByText("Exercise · Bench dip · reps", { exact: true }),
-  ).toBeVisible();
+  await click("7d");
+  await page
+    .getByRole("combobox", { name: "Performance metric" })
+    .selectOption("Exercise · Bench dip · reps");
+  await expect(page.locator(".chart output")).toContainText(
+    "7 · Exercise · Bench dip",
+  );
+
   await click("Skills");
   await click("Track custom skill");
   await page.getByLabel("Skill", { exact: true }).fill("Front Lever");
@@ -208,6 +242,13 @@ try {
   console.log(
     "persistent member session, journal, analytics and mobile hub passed",
   );
+  await click("Sign out");
+  await page.waitForURL("**/performance-hub/sign-in");
+  expect((await page.request.get("/api/v1/hub/summary/")).status()).toBe(403);
+  await page.goto("/account");
+  await click("Sign out");
+  await page.waitForURL("**/login");
+  await login(member, pwd);
   await page.goto("/events/test-" + id);
   await page.getByRole("checkbox").check();
   await click("Register");

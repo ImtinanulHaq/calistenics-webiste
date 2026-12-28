@@ -9,7 +9,7 @@ from rest_framework.response import Response
 
 from apps.accounts.security import limit
 
-from .analytics import report
+from .analytics import overview, report
 from .coach import answer, configured
 from .journal import DAY, check, pack, save, today
 from .models import Record
@@ -18,11 +18,23 @@ from .models import Record
 @extend_schema(request=dict, responses=dict)
 @api_view(["GET", "POST", "DELETE"])
 def hub(request, action):
-    if not request.session.get("email_verified"):
+    if (
+        not request.hub_scope
+        or request.user.role != "member"
+        or not request.session.get("email_verified")
+    ):
         raise PermissionDenied("Sign out and verify your email again.")
     user = request.user
     rows = Record.objects.filter(owner=user)
     args = request.query_params
+    chats = rows.filter(kind="chat")
+    if thread := args.get("thread"):
+        chats = (
+            chats.filter(data__thread__isnull=True)
+            | chats.filter(data__thread="default")
+            if thread == "default"
+            else chats.filter(data__thread=thread)
+        )
     if args.get("owner", str(user.pk)) != str(user.pk):
         raise PermissionDenied("Account changed. Reload before continuing.")
     if request.method in ("POST", "DELETE") and not isinstance(request.data, dict):
@@ -40,7 +52,9 @@ def hub(request, action):
                 raise ValidationError("Start a new message for today.")
             if previous := rows.filter(kind="chat", pk=item["id"]).first():
                 return Response(pack(previous))
-            item["data"]["answer"] = answer(user, item["data"]["question"])
+            item["data"]["answer"] = answer(
+                user, item["data"]["question"], item["data"]["thread"]
+            )
         return Response(pack(save(user, item)))
     if request.method == "DELETE" and action in ["chat", "erase", "entry"]:
         with transaction.atomic():
@@ -57,7 +71,7 @@ def hub(request, action):
                 rows.filter(kind__in=["practice", "workout"]).delete()
                 rows.delete()
             elif action == "chat":
-                rows.filter(kind="chat").delete()
+                chats.delete()
             else:
                 target = get_object_or_404(rows, pk=args.get("id"))
                 if target.kind not in ["body", "meal", "workout", "practice"]:
@@ -83,10 +97,17 @@ def hub(request, action):
     if action == "export":
         limit("export" + str(user.pk), 6, 3600)
         return Response([pack(x) for x in rows.iterator()])
+    if action == "threads":
+        titles = {}
+        for data in (
+            chats.order_by("-created").values_list("data", flat=True).iterator()
+        ):
+            titles.setdefault(data.get("thread", "default"), data["question"][:60])
+        return Response(list(titles.items()))
+    if action == "overview":
+        return Response(overview(rows))
     if action == "chat":
-        return Response(
-            [pack(x) for x in rows.filter(kind="chat").order_by("-created")[:40]][::-1]
-        )
+        return Response([pack(x) for x in chats.order_by("-created")[:40]][::-1])
     if action in ["history", "report"]:
         try:
             end = date.fromisoformat(args.get("end", str(today())))

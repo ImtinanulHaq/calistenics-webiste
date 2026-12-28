@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from datetime import date
 
 from .journal import DAY, between, today
 from .models import Record
@@ -29,28 +30,40 @@ def trend(points):
     )
 
 
+def scheduled_sessions(plans, start, end):
+    scheduled = set()
+    for p in plans:
+        weekdays = {x["weekday"] for x in p.data["schedule"]}
+        past = p.data.get("past_days", {})
+        day = max(start, p.day)
+        last = min(end, date.fromisoformat(p.data["end"]))
+        while day <= last:
+            due = past.get(str(day), day.weekday() in weekdays)
+            if due and between(day, p):
+                scheduled.add((p.pk, day))
+            day += DAY
+    return scheduled
+
+
 def report(user, start, end):
     rows = Record.objects.filter(owner=user)
     plans = list(rows.filter(kind="plan", day__lte=end, data__end__gte=str(start)))
     skills = {r.pk: r.data for r in rows.filter(kind="skill")}
     events = defaultdict(list)
-    scheduled = set()
     counts = Counter()
+    daily = defaultdict(Counter)
+    weeks = Counter()
+    months = defaultdict(set)
+    timed = 0
     series = defaultdict(list)
     meals = defaultdict(Counter)
     achievements = []
     recent = {}
     skips = Counter()
     days = set()
-    for p in plans:
-        weekdays = {x["weekday"] for x in p.data["schedule"]}
-        past = p.data.get("past_days", {})
-        day = max(start, p.day)
-        while day <= end:
-            due = past.get(str(day), day.weekday() in weekdays)
-            if due and between(day, p):
-                scheduled.add((p.pk, day))
-            day += DAY
+    scheduled = scheduled_sessions(plans, start, end)
+    for _, due_day in scheduled:
+        daily[str(due_day)]["Scheduled"] += 1
     counts["Scheduled"] = len(scheduled)
     for r in (
         rows.filter(
@@ -77,6 +90,7 @@ def report(user, start, end):
             skill = skills[r.parent_id]
             events[day].append("Skill · " + skill["name"])
             counts["Practices"] += 1
+            daily[day]["Skill practices"] += 1
             counts["Successful attempts"] += d.get("success", 0)
             counts["Attempts"] += d.get("attempts", 0)
             counts["Misses"] += d.get("falls", 0)
@@ -94,13 +108,21 @@ def report(user, start, end):
         state = status(d)
         events[day].append(("Custom · " if d["custom"] else "") + state)
         counts[state] += 1
+        daily[day][state] += 1
         if (r.parent_id, r.day) in scheduled:
             scheduled.remove((r.parent_id, r.day))
             if state == "Completed":
                 counts["Plan completions"] += 1
+                daily[day]["Plan completions"] += 1
         if state in ("Completed", "Partial"):
             counts["Sessions"] += 1
-            counts["Minutes"] += d.get("minutes", 0)
+            weeks[str(r.day - DAY * r.day.weekday())] += 1
+            months[day[:7] + "-01"].add(day)
+            if "minutes" in d:
+                counts["Minutes"] += d["minutes"]
+                timed += 1
+                point("Workout · duration (min)", d["minutes"])
+                daily[day]["Training hours"] += round(d["minutes"] / 60, 3)
         if state == "Completed":
             days.add(r.day)
         if state == "Rest":
@@ -116,6 +138,10 @@ def report(user, start, end):
             counts["Sets"] += e.get("sets", 0)
             reps = e.get("reps", 0) * e.get("sets", 1)
             counts["Repetitions"] += reps
+            if "reps" in e:
+                daily[day]["Repetitions"] += reps
+                if "kg" in e:
+                    daily[day]["Added kg × reps"] += round(reps * e["kg"], 2)
             counts["Added kg × reps"] += round(reps * e.get("kg", 0), 2)
             for key in ("reps", "kg", "seconds", "sets"):
                 point("Exercise · " + name + " · " + key, e.get(key))
@@ -129,7 +155,11 @@ def report(user, start, end):
         labels = events.get(str(day), [])
         if day in days:
             streak += 1
-        elif "Missed" in labels or "Skipped" in labels or "Partial" in labels:
+        elif "Missed" in labels or any(
+            x.endswith(("Skipped", "Partial"))
+            or (day < today() and x.endswith("Pending"))
+            for x in labels
+        ):
             break
         day -= DAY
     counts["Streak"] = streak
@@ -138,13 +168,26 @@ def report(user, start, end):
             100 * counts["Plan completions"] / counts["Scheduled"]
         )
     if counts["Sessions"]:
-        counts["Training hours"] = round(counts["Minutes"] / 60, 2)
+        if timed:
+            counts["Training hours"] = round(counts["Minutes"] / 60, 2)
+            counts["Mean minutes"] = round(counts["Minutes"] / timed, 1)
         counts["Sessions per week"] = round(
             counts["Sessions"] * 7 / max(7, (end - start).days + 1), 1
         )
-        counts["Mean minutes"] = round(counts["Minutes"] / counts["Sessions"], 1)
+
     counts["Training days"] = len(days)
     counts["Nutrition days"] = len(meals)
+    for day, metrics in sorted(daily.items()):
+        if metrics["Scheduled"]:
+            metrics["Plan completion %"] = round(
+                100 * metrics["Plan completions"] / metrics["Scheduled"]
+            )
+        for key, value in metrics.items():
+            series["Daily · " + key].append([day, value])
+    for week, n in weeks.items():
+        series["Weekly · sessions"].append([max(str(start), week), n])
+    for month, dates in months.items():
+        series["Monthly · training days"].append([max(str(start), month), len(dates)])
     trends = {k: trend(v) for k, v in series.items()}
     profile = rows.filter(kind="profile").first()
     p = profile.data if profile else {}
@@ -228,3 +271,67 @@ def recommend(p, c, recent, skips, meals, age):
         else "Compare meals across a full week. Include protein such as lentils, eggs or yogurt with meals, drink water regularly and pair carbohydrate with protein after training."
     )
     return notes
+
+
+def overview(rows):
+    """Lifetime values without sending the full journal to the browser."""
+    metrics = {}
+    peaks = {}
+    completed = minutes = timed = 0
+    latest = []
+    finished = set()
+    broken = set()
+    logged = set()
+    for row in (
+        rows.filter(kind__in=["body", "practice", "workout"])
+        .only("data", "day", "kind", "parent")
+        .order_by("-day", "-created")
+        .iterator()
+    ):
+        data = row.data
+        if row.kind == "body":
+            for key in ("kg", "height", "waist", "chest", "fat"):
+                if key in data:
+                    metrics.setdefault(key, [data[key], str(row.day)])
+            continue
+        if row.kind == "practice":
+            title = data["stage"]
+            for k in ("seconds", "reps"):
+                if k in data:
+                    label = (str(row.parent_id), title, k)
+                    if label not in peaks or data[k] > peaks[label][0]:
+                        peaks[label] = [data[k], str(row.day)]
+        else:
+            state = status(data)
+            completed += int(state == "Completed")
+            logged.add((row.parent_id, row.day))
+            if state == "Completed":
+                finished.add(row.day)
+            elif state in ("Partial", "Skipped") or (
+                state == "Pending" and row.day < today()
+            ):
+                broken.add(row.day)
+            if state in ("Completed", "Partial") and "minutes" in data:
+                minutes += data["minutes"]
+                timed += 1
+            title = data["name"] + " · " + state
+        if len(latest) < 5:
+            latest.append([str(row.day), title])
+    if finished:
+        start = min(finished)
+        end = today() - DAY
+        due = scheduled_sessions(
+            rows.filter(kind="plan", day__lte=end, data__end__gte=str(start)),
+            start,
+            end,
+        )
+        broken.update(day for _, day in due - logged)
+    last_break = max(broken - finished, default=date.min)
+    return dict(
+        streak=sum(1 for day in finished if day > last_break),
+        body=metrics,
+        completed=completed,
+        hours=round(minutes / 60, 2) if timed else None,
+        activity=latest,
+        peaks=[[*k, *v] for k, v in peaks.items()],
+    )
