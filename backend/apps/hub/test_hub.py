@@ -168,7 +168,7 @@ def test_journal(client):
 def test_chat(client, monkeypatch):
     message = dict(question="Review my training this week")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
-    create(client, "chat", message, 400)
+    create(client, "chat", message, 503)
     monkeypatch.setenv("GROQ_API_KEY", uuid4().hex)
     create(client, "chat", message, 400)
     create(
@@ -184,7 +184,7 @@ def test_chat(client, monkeypatch):
             pass
 
         def json(self):
-            return {"choices": [{"message": {"content": "Example reply"}}]}
+            return {"choices": [{"message": {"content": "**Example** reply"}}]}
 
     def respond(url, **kwargs):
         payload = str(kwargs["json"])
@@ -196,13 +196,13 @@ def test_chat(client, monkeypatch):
     create(client, "chat", dict(question="Review my meals"))
     assert len(client.get(base + "chat/").json()) == 2
     Mock.status_code = 429
-    create(client, "chat", message, 400)
+    create(client, "chat", message, 429)
 
     def timeout(*a, **kw):
         raise requests.Timeout()
 
     monkeypatch.setattr(requests, "post", timeout)
-    create(client, "chat", message, 400)
+    create(client, "chat", message, 504)
     assert client.delete(base + "chat/").status_code == 200
     assert client.get(base + "chat/").json() == []
 
@@ -342,3 +342,53 @@ def test_coach_threads_and_reporting(client, monkeypatch):
     assert len(client.get(base + "chat/").json()) == 1 and other.record_set.count() == 1
     assert client.get(base + "history/?parent=" + str(other.pk)).json() == []
     assert client.get(base + "summary/").json()["records"][0]["id"] == p["id"]
+
+
+def test_retired_model_and_context(client, monkeypatch):
+    import json
+
+    from .coach import budget, encode_context, model
+
+    monkeypatch.setenv("GROQ_MODEL", " llama-3.1-8b-instant ")
+    monkeypatch.setenv("GROQ_CONTEXT_CHARS", "")
+    assert model() == "openai/gpt-oss-20b" and budget() == 6000
+    payload = json.loads(
+        encode_context({"large": "a" * 1800, "age": 19}, [["q", "a"]], 1500)
+    )
+    assert payload == {"records": {"age": 19}, "previous_unverified": [["q", "a"]]}
+    create(
+        client,
+        "profile",
+        dict(
+            level="Intermediate",
+            goals=[],
+            ai=True,
+            assessment={"Pull-ups": 6},
+            equipment="Bar",
+            sleep=7,
+        ),
+    )
+    create(client, "body", dict(kg=72, height=170), day=str(today() - 45 * DAY))
+    create(client, "meal", dict(name="Lunch", protein=24))
+    monkeypatch.setenv("GROQ_API_KEY", uuid4().hex)
+
+    def respond(url, **kwargs):
+        data = kwargs["json"]
+        assert data["model"] == "openai/gpt-oss-20b"
+        assert data["include_reasoning"] is False
+        records = json.loads(data["messages"][-1]["content"].split("\nQuestion: ")[0])[
+            "records"
+        ]
+        assert records["latestBody_kg_cm_percent"]["kg"][0] == 72
+        assert records["training"]["assessment"]["Pull-ups"] == 6
+        assert records["estimatedMeals"][0][1]["protein"] == 24
+        response = requests.Response()
+        response.status_code = 404
+        return response
+
+    monkeypatch.setattr(requests, "post", respond)
+    result = create(client, "chat", dict(question="Meri profile ka summary?"), 503)
+    assert "GROQ_MODEL" in result["error"]
+    assert not Record.objects.filter(kind="chat").exists()
+    monkeypatch.setenv("GROQ_MODEL", "custom-model")
+    assert model() == "custom-model"

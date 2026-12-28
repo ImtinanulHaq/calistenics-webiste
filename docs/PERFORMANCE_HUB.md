@@ -13,7 +13,7 @@ Compose reads the ignored root `.env`. Keep local and production values separate
 | Render name | Purpose | Value to provide |
 |---|---|---|
 | GROQ_API_KEY | Server-side chat authorization | Optional. Set a new key for a free account only. Leave absent to disable AI. |
-| GROQ_MODEL | Chat model | Optional, defaults to llama-3.1-8b-instant |
+| GROQ_MODEL | Chat model | Optional, defaults to openai/gpt-oss-20b |
 | GROQ_CONTEXT_CHARS | Maximum context characters before the question | Optional, defaults to 6000, bounded to 1500–12000 |
 | DJANGO_SECRET_KEY | Django signing and existing authenticator encryption | Keep existing secret |
 | OTP_PEPPER | Email code and recovery code protection | Keep existing independent secret |
@@ -43,6 +43,12 @@ The existing hub_record table stores member journals. A record belongs to one ac
 Profile offers private JSON download, optional photo and password-confirmed erasure of all Hub entries including chat. Photo thumbnails are re-encoded as 144 px WebP and stored only in the private profile. Backups may retain previous data until retired. Do not share exports. Analytics supports browser Print → Save as PDF.
 
 AI requires both a configured key and member consent. Questions, up to four truncated prior exchanges and selected summaries may leave the site for Groq. Personal context may include goals, age, training assessments, skill targets, workout summaries, sleep, recovery or limitation text, nutrition estimates and measurements depending on the question. Never enter secrets or identifying medical information. Turn off sharing to stop future requests. Each conversation has separate context. Delete individual conversations in the chat panel. Clearing local history cannot retract previous provider requests. Review the provider's data handling and free account limits before enabling. A process lock limits simultaneous coach calls and per-user limits apply. No automatic retries or paid fallback.
+
+## Coach troubleshooting
+
+The backend maps the retired `llama-3.1-8b-instant` value to `openai/gpt-oss-20b` before calling Groq. Set `GROQ_MODEL=openai/gpt-oss-20b` explicitly in Render to keep the environment consistent. Other explicit models are preserved. The Hub requires opt-in under **Profile → Edit assessment & goals**.
+
+A 400 can indicate invalid journal data or missing consent. A 429 indicates throttling. A 502, 503 or 504 indicates a provider, availability, configuration or timeout issue. Use the safe error shown in the chat. Do not paste keys, cookies, private messages or complete request bodies into logs.
 
 ## Release checks
 

@@ -28,6 +28,7 @@ function requestError(status: number, data: unknown, retry: string | null) {
   if (status === 413) return Error('The upload is too large. Choose a smaller file.')
   if (status === 401 || status === 403)
     return Error('Access denied. Check your permissions or sign in again in another tab.')
+  if (status >= 500 && detail.startsWith('AI Coach: ')) return Error(detail)
   if (status >= 500)
     return Error('The service is temporarily unavailable. Please try again shortly.')
   return Error(detail || 'The server could not process this request. Check the form and try again.')
