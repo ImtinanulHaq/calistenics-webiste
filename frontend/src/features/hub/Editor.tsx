@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useSite } from '../../services/api'
-import { Portion } from './Portion'
 import { days, duration, levels, type Row, type Values } from './model'
+const Portion = lazy(() => import('./Portion').then((m) => ({ default: m.Portion })))
 
 type Field = [string, string, (string | string[])?]
 const performance: Field[] = [
@@ -325,7 +325,11 @@ export function Editor({
               }}
             />
           </label>
-          {kind === 'meal' && <Portion values={d as Values} change={change} />}
+          {kind === 'meal' && (
+            <Suspense fallback={<p role="status">Loading foods…</p>}>
+              <Portion values={d as Values} change={change} />
+            </Suspense>
+          )}
           {kind === 'skill' && (
             <>
               <p>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState, useRef, useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api, useSite } from '../../services/api'
@@ -15,11 +15,13 @@ import {
   type Report,
 } from './model'
 import { Editor } from './Editor'
-import { Insights, History } from './Insights'
+import { History } from './History'
+import { canPrepare } from '../../app/locality'
+import type { TrainingSession } from './Entry'
 import { Portal } from './Portal'
 import { Dashboard, Profile } from './Profile'
-import { SkillWeek } from './Breakdown'
-import { Help } from './Help'
+import { SkillWeek } from './SkillWeek'
+
 import {
   CircleHelp,
   CalendarDays,
@@ -35,6 +37,15 @@ import {
 import { Coach } from './Coach'
 import './hub.css'
 
+const reports = () => import('./Insights')
+const help = () => import('./Help')
+const Insights = lazy(() => reports().then((m) => ({ default: m.Insights })))
+const Help = lazy(() => help().then((m) => ({ default: m.Help })))
+function anticipate(view: string) {
+  if (!canPrepare()) return
+  if (['Analytics', 'Recommendations', 'Nutrition'].includes(view)) void reports().catch(() => {})
+  if (view === 'Help') void help().catch(() => {})
+}
 const tabs = [
   'Overview',
   'Programs',
@@ -68,15 +79,54 @@ function HubTitle() {
     </>
   )
 }
-export default function Hub() {
+export default function Hub({ session }: { session: TrainingSession }) {
   return (
-    <Portal>
+    <Portal session={session}>
       <Journal />
     </Portal>
   )
 }
+function Tabs({ view, go }: { view: string; go?: (name: string) => void }) {
+  const rail = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = rail.current
+    const current = node?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+    if (node && current && node.scrollWidth > node.clientWidth)
+      node.scrollLeft = current.offsetLeft - (node.clientWidth - current.offsetWidth) / 2
+  }, [view])
+  return (
+    <div ref={rail} className="hubActions hubTabs" role="group" aria-label="Training sections">
+      {tabs.map((x, i) => {
+        const Icon = icons.at(i)!
+        return (
+          <button
+            key={x}
+            aria-pressed={x === view}
+            onFocus={() => anticipate(x)}
+            onPointerEnter={() => anticipate(x)}
+            disabled={!go}
+            onClick={() => go?.(x)}
+          >
+            <Icon aria-hidden size={16} /> {x}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+function Skeleton() {
+  return (
+    <div role="status" className="hubSkeleton">
+      <span className="sr-only">Loading training data…</span>
+      <div />
+      <div />
+      <div />
+    </div>
+  )
+}
 function Journal() {
-  const { data, error } = useHub<Summary>('summary')
+  const memberName = useSite().user?.name
+  const { data, error } = useHub<Summary>('summary?compact=1')
   return (
     <div className="hub">
       <HubTitle />
@@ -87,12 +137,16 @@ function Journal() {
       ) : data ? (
         <Workspace {...data} />
       ) : (
-        <p>Loading your training journal…</p>
+        <>
+          <Tabs view="Overview" />
+          <h2>Welcome, {memberName}</h2>
+          <Skeleton />
+        </>
       )}
     </div>
   )
 }
-function Workspace({ today, records, ai }: Summary) {
+function Workspace({ today, records: initial, ai }: Summary) {
   const { items, user } = useSite()
   const cache = useQueryClient()
   const [view, tab] = useState('Overview'),
@@ -105,13 +159,27 @@ function Workspace({ today, records, ai }: Summary) {
   const overview = view === 'Overview',
     work = view === 'Workout',
     skills = view === 'Skills'
+  const needPlans =
+    (view === 'Programs' || (work && day < today)) &&
+    initial.some((r) => r.kind === 'plan' && !r.data.schedule)
+  const archive = useHub<Row[]>('plans', needPlans)
+  const records =
+    needPlans && archive.data
+      ? [...initial.filter((r) => r.kind !== 'plan'), ...archive.data]
+      : initial
   const profile = records.find((x) => x.kind === 'profile')
   const plans = records.filter((x) => x.kind === 'plan'),
     tracks = records.filter((x) => x.kind === 'skill')
   const range = 'start=' + day + '&end=' + day
-  const daily = useHub<Row[]>('history?kind=workout&' + range)
-  const splits = useHub<Record<string, import('./model').Values[]>>('splits?' + range, day < today)
-  const recent = useHub<Report>('report')
+  const daily = useHub<Row[]>('history?kind=workout&' + range, work || overview)
+  const splits = useHub<Record<string, import('./model').Values[]>>(
+    'splits?' + range,
+    work && day < today,
+  )
+  const recent = useHub<Pick<Report, 'weeklySkills' | 'practices'>>(
+    'report?section=skills',
+    skills && tracks.length > 0,
+  )
   const parent = records.find((x) => x.id === entry?.parent)
   function reset() {
     fail('')
@@ -128,14 +196,25 @@ function Workspace({ today, records, ai }: Summary) {
     reset()
     editor(r)
   }
-  async function run(task: () => Promise<void>, notice = '') {
+  async function run(
+    task: () => Promise<void>,
+    notice = '',
+    refresh: 'journal' | 'chat' | 'none' = 'journal',
+  ) {
     if (busy) return false
     wait(true)
     fail('')
     say('')
     try {
       await task()
-      await cache.invalidateQueries({ queryKey: ['hub'] })
+      if (refresh !== 'none')
+        await cache.invalidateQueries({
+          queryKey: ['hub', user?.id],
+          predicate: ({ queryKey }) =>
+            refresh === 'journal' ||
+            queryKey[2] === 'threads' ||
+            String(queryKey[2]).startsWith('chat?'),
+        })
       say(notice)
       return true
     } catch (e) {
@@ -155,6 +234,7 @@ function Workspace({ today, records, ai }: Summary) {
         }
       },
       r.kind === 'chat' ? '' : 'Record saved.',
+      r.kind === 'chat' ? 'chat' : 'journal',
     )
   }
   function remove(action: string) {
@@ -182,15 +262,23 @@ function Workspace({ today, records, ai }: Summary) {
   }
   function loadLibrary(slug: string) {
     if (!slug) return
-    void run(async () => {
-      const detail = await api<Item>('content/programs/' + slug)
-      options(
-        (detail.guide || '')
-          .split('\n')
-          .filter((s) => s.startsWith('### '))
-          .map((s) => s.slice(4)),
-      )
-    })
+    void run(
+      async () => {
+        const detail = await cache.fetchQuery({
+          queryKey: ['program-library', slug],
+          queryFn: () => api<Item>('content/programs/' + slug),
+          staleTime: 30000,
+        })
+        options(
+          (detail.guide || '')
+            .split('\n')
+            .filter((s) => s.startsWith('### '))
+            .map((s) => s.slice(4)),
+        )
+      },
+      '',
+      'none',
+    )
   }
   function program(item?: Item) {
     const plan = draft(
@@ -303,17 +391,12 @@ function Workspace({ today, records, ai }: Summary) {
         </>
       ) : (
         <>
-          <div className="hubActions hubTabs" aria-label="Training sections">
-            {tabs.map((x, i) => {
-              const Icon = icons.at(i)!
-              return (
-                <button key={x} aria-pressed={x === view} onClick={() => go(x)}>
-                  <Icon aria-hidden size={16} /> {x}
-                </button>
-              )
-            })}
-          </div>
-          {view === 'Help' && <Help go={go} />}
+          <Tabs view={view} go={go} />
+          {view === 'Help' && (
+            <Suspense fallback={<Skeleton />}>
+              <Help go={go} />
+            </Suspense>
+          )}
           <p role="status">{message}</p>
           {overview && (
             <>
@@ -350,10 +433,13 @@ function Workspace({ today, records, ai }: Summary) {
                   <button onClick={() => go('Help')}>Explore the guides</button>
                 </article>
               )}
-              <Dashboard today={today} records={records} recent={recent.data} />
+              <Dashboard today={today} records={records} />
             </>
           )}
-          {view === 'Programs' && (
+          {needPlans &&
+            !archive.data &&
+            (archive.error ? <p role="alert">{archive.error.message}</p> : <Skeleton />)}
+          {view === 'Programs' && (!needPlans || archive.data) && (
             <>
               <h2>My programs</h2>
               <button onClick={() => program()}>Build custom program</button>
@@ -399,6 +485,7 @@ function Workspace({ today, records, ai }: Summary) {
           {skills && (
             <>
               <h2>Skill journal</h2>
+              {recent.error && <p role="alert">{recent.error.message}</p>}
               <button onClick={() => skill()}>Track custom skill</button>
               <div className="hubGrid">
                 {tracks.map((s) => (
@@ -481,9 +568,11 @@ function Workspace({ today, records, ai }: Summary) {
                   />
                 </label>
               )}
+              {(daily.isLoading || splits.isLoading) && <Skeleton />}
               {daily.error?.message}
               {splits.error?.message}
-              {daily.data &&
+              {(!needPlans || archive.data) &&
+                daily.data &&
                 (day === today || splits.data) &&
                 plans.map((p) => {
                   const prior = splits.data?.[p.id]
@@ -530,13 +619,19 @@ function Workspace({ today, records, ai }: Summary) {
                     </article>
                   )
                 })}
-              {!plans.some(
-                (p) =>
-                  scheduled(
-                    { ...p, data: { ...p.data, schedule: splits.data?.[p.id] ?? p.data.schedule } },
-                    day,
-                  ).length || daily.data?.some((r) => r.parent === p.id),
-              ) && <p>Nothing scheduled. Take a recovery day or choose a program.</p>}
+              {(!needPlans || archive.data) &&
+                daily.data &&
+                (day === today || splits.data) &&
+                !plans.some(
+                  (p) =>
+                    scheduled(
+                      {
+                        ...p,
+                        data: { ...p.data, schedule: splits.data?.[p.id] ?? p.data.schedule },
+                      },
+                      day,
+                    ).length || daily.data?.some((r) => r.parent === p.id),
+                ) && <p>Nothing scheduled. Take a recovery day or choose a program.</p>}
               <div className="hubActions">
                 <button onClick={() => go('Programs')}>Choose program</button>
                 <button
@@ -567,16 +662,18 @@ function Workspace({ today, records, ai }: Summary) {
             <button onClick={() => edit(draft('meal', today))}>Add meal</button>
           )}
           {['Nutrition', 'Analytics', 'Recommendations'].includes(view) && (
-            <Insights
-              key={view}
-              view={view}
-              history={history}
-              today={today}
-              open={(d) => {
-                date(d)
-                go('Workout')
-              }}
-            />
+            <Suspense fallback={<Skeleton />}>
+              <Insights
+                key={view}
+                view={view}
+                history={history}
+                today={today}
+                open={(d) => {
+                  date(d)
+                  go('Workout')
+                }}
+              />
+            </Suspense>
           )}
           {view === 'Body' && (
             <>
@@ -597,17 +694,21 @@ function Workspace({ today, records, ai }: Summary) {
                 <button onClick={setup}>Edit assessment & goals</button>
                 <button
                   onClick={() =>
-                    run(async () => {
-                      const a = document.createElement('a')
-                      a.href = URL.createObjectURL(
-                        new Blob([JSON.stringify(await api(pathFor('export', user?.id)))], {
-                          type: 'application/json',
-                        }),
-                      )
-                      a.download = 'private-journal.json'
-                      a.click()
-                      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
-                    })
+                    run(
+                      async () => {
+                        const a = document.createElement('a')
+                        a.href = URL.createObjectURL(
+                          new Blob([JSON.stringify(await api(pathFor('export', user?.id)))], {
+                            type: 'application/json',
+                          }),
+                        )
+                        a.download = 'private-journal.json'
+                        a.click()
+                        setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+                      },
+                      '',
+                      'none',
+                    )
                   }
                 >
                   Download private data
@@ -652,7 +753,7 @@ function Workspace({ today, records, ai }: Summary) {
         consent={profile?.data.ai}
         send={save}
         remove={(thread) =>
-          run(() => api(pathFor('chat?thread=' + thread, user?.id), {}, 'DELETE'))
+          run(() => api(pathFor('chat?thread=' + thread, user?.id), {}, 'DELETE'), '', 'chat')
         }
         error={error}
         busy={busy}

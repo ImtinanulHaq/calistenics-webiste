@@ -46,10 +46,24 @@ def scheduled_sessions(plans, start, end):
     return scheduled
 
 
-def report(user, start, end):
+def skill_progress(rows, start, end):
+    """Reuse the report reducer without loading meals, plans or workouts."""
+    detail = Breakdown([], set(), start)
+    for row in (
+        rows.filter(kind="practice", day__range=(start, end))
+        .only("data", "day", "parent")
+        .order_by("day", "created")
+        .iterator()
+    ):
+        # Monthly chart names are unused in this projection.
+        detail.practice(row, str(row.parent_id))
+    return dict(weeklySkills=detail.skills, practices=detail.practices)
+
+
+def report(user, start, end, *, dashboard=False):
     rows = Record.objects.filter(owner=user)
     plans = list(rows.filter(kind="plan", day__lte=end, data__end__gte=str(start)))
-    skills = {r.pk: r.data for r in rows.filter(kind="skill")}
+    skills = dict(rows.filter(kind="skill").values_list("pk", "data"))
     events = defaultdict(list)
     counts = Counter()
     daily = defaultdict(Counter)
@@ -71,6 +85,7 @@ def report(user, start, end):
         rows.filter(
             kind__in=["workout", "practice", "body", "meal"], day__range=(start, end)
         )
+        .only("kind", "day", "data", "parent")
         .order_by("day", "created")
         .iterator()
     ):
@@ -226,8 +241,37 @@ def report(user, start, end):
         series["Monthly · training days"].append([max(str(start), month), len(dates)])
     breakdown = detail.finish(daily, meals, skills, series)
     trends = {k: trend(v) for k, v in series.items()}
-    profile = rows.filter(kind="profile").first()
-    p = profile.data if profile else {}
+    p = rows.filter(kind="profile").values_list("data", flat=True).first() or {}
+    advice = guidance(
+        user, start, end, p, counts, recent, skips, meals, trends, breakdown["programs"]
+    )
+
+    if dashboard:
+        # The 30-day pass already has all week-to-date events and counts.
+        monday = str(end - DAY * end.weekday())
+        week = Counter()
+        for day, values in daily.items():
+            if day >= monday:
+                for key in ("Scheduled", "Completed", "Plan completions"):
+                    week[key] += values[key]
+        records = [
+            dict(
+                name=name,
+                best=t["best"],
+                date=next(d for d, v in t["points"] if v == t["best"]),
+            )
+            for name, t in trends.items()
+            if name.startswith(("Exercise", "Skill"))
+        ]
+        return dict(
+            counts=week,
+            calendar={d: labels for d, labels in events.items() if d >= monday},
+            highlights=sorted(records, key=lambda r: r["date"], reverse=True)[:4],
+            advice={
+                key: advice[key] for key in ("Training", "Recovery") if key in advice
+            },
+        )
+
     targets = {key: p[key] for key in detail.units if p.get(key)}
     insights = []
     if weeks:
@@ -258,10 +302,6 @@ def report(user, start, end):
         insights.append(
             f"Your last logged weight is {abs(weight['current'] - p['target_weight']):.1f} kg from your profile goal."
         )
-    advice = guidance(
-        user, start, end, p, counts, recent, skips, meals, trends, breakdown["programs"]
-    )
-
     return dict(
         **breakdown,
         targets=targets,

@@ -1,3 +1,4 @@
+import { watchPhoto } from '../app/locality'
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play } from 'lucide-react'
 import type { Asset } from '../types'
@@ -103,17 +104,7 @@ export function HomeVisual({ asset, hero = false }: { asset?: Asset; hero?: bool
   // the browser's extended lazy-loading range while the hero is loading.
   useEffect(() => {
     if (near || loop || !frame.current) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          observer.disconnect()
-          setNear(true)
-        }
-      },
-      { rootMargin: '400px 0px' },
-    )
-    observer.observe(frame.current)
-    return () => observer.disconnect()
+    return watchPhoto(frame.current, () => setNear(true))
   }, [near, loop])
   return (
     <>

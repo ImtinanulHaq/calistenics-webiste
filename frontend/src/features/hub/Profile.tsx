@@ -100,25 +100,16 @@ function Skills({ records, stats }: { records: Row[]; stats?: Lifetime }) {
     </>
   )
 }
-export function Dashboard({
-  records,
-  today,
-  recent,
-}: {
-  records: Row[]
-  today: string
-  recent?: Report
-}) {
+type Snapshot = Pick<Report, 'calendar' | 'counts' | 'advice'> & {
+  highlights: { name: string; date: string; best: number }[]
+}
+export function Dashboard({ records, today }: { records: Row[]; today: string }) {
   const start = add(today, -((new Date(today).getUTCDay() + 6) % 7))
-  const week = useHub<Report>('report?start=' + start + '&end=' + today)
+  const week = useHub<Snapshot>('dashboard')
   const { data: life, error } = useHub<Lifetime>('overview')
   const p = records.find((x) => x.kind === 'profile')?.data
   const counts = week.data?.counts
-  const highlights = Object.entries(recent?.series || {})
-    .filter(([name]) => /^(Exercise|Skill)/.test(name))
-    .map(([name, s]) => ({ name, date: s.points.find((x) => x[1] === s.best)![0], best: s.best }))
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 4)
+  const highlights = week.data?.highlights || []
   return (
     <>
       {(error || week.error) && <p role="alert">{error?.message || week.error?.message}</p>}
@@ -158,12 +149,14 @@ export function Dashboard({
             })}
           </div>
           <p>
-            {counts?.Scheduled
-              ? (counts['Plan completions'] || 0) +
-                ' of ' +
-                counts.Scheduled +
-                ' scheduled sessions completed'
-              : 'No scheduled workouts so far this week.'}
+            {week.isLoading
+              ? 'Reading this week’s schedule…'
+              : counts?.Scheduled
+                ? (counts['Plan completions'] || 0) +
+                  ' of ' +
+                  counts.Scheduled +
+                  ' scheduled sessions completed'
+                : 'No scheduled workouts so far this week.'}
           </p>
         </article>
         <article>
@@ -172,7 +165,7 @@ export function Dashboard({
         </article>
         <article>
           <h3>Next steps</h3>
-          {recent?.advice.Training}
+          {week.data?.advice.Training || (week.isLoading && 'Reviewing your sessions…')}
         </article>
         <article>
           <h3>Active goals</h3>
@@ -185,29 +178,36 @@ export function Dashboard({
         <article>
           <h3>Recovery</h3>
           {p?.sleep != null && <p>{p.sleep} hours of sleep</p>}
-          {recent?.advice.Recovery}
+          {week.data?.advice.Recovery ||
+            (week.isLoading
+              ? 'Checking recovery…'
+              : 'Log sleep or recovery notes in your profile.')}
         </article>
         <article>
           <h3>Recent activity</h3>
-          {life?.activity.length
-            ? life.activity.map(([d, n], i) => (
-                <p key={i}>
-                  {d} · {n}
-                </p>
-              ))
-            : 'Your sessions and skill practice will appear here.'}
+          {!life
+            ? '—'
+            : life.activity.length
+              ? life.activity.map(([d, n], i) => (
+                  <p key={i}>
+                    {d} · {n}
+                  </p>
+                ))
+              : 'Your sessions and skill practice will appear here.'}
         </article>
         <article>
           <h3>30-day records</h3>
-          {highlights.length
-            ? highlights.map((h) => (
-                <p key={h.name}>
-                  {h.name} · <b>{h.best}</b>
-                  <br />
-                  {h.date}
-                </p>
-              ))
-            : 'Log reps or holds to compare your best efforts.'}
+          {!week.data
+            ? '—'
+            : highlights.length
+              ? highlights.map((h) => (
+                  <p key={h.name}>
+                    {h.name} · <b>{h.best}</b>
+                    <br />
+                    {h.date}
+                  </p>
+                ))
+              : 'Log reps or holds to compare your best efforts.'}
         </article>
       </div>
     </>

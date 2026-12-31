@@ -1749,3 +1749,11 @@ header .desktop .hubLink,
   align-items: center;
   min-height: 44px;
 }
+
+.hubOpening {
+  min-height: 100dvh;
+  background: #0d1014;
+  color: #efbd57;
+  padding: 1.35rem 5%;
+  font-weight: 600;
+}

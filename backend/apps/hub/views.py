@@ -9,7 +9,7 @@ from rest_framework.response import Response
 
 from apps.accounts.security import limit
 
-from .analytics import overview, report
+from .analytics import overview, report, skill_progress
 from .coach import answer, configured
 from .devices import active
 from .journal import DAY, check, pack, save, today
@@ -83,19 +83,28 @@ def hub(request, action):
         return Response({"ok": True})
     if request.method != "GET":
         raise ValidationError("Invalid operation.")
-    if action == "summary":
+    if action == "plans":
         return Response(
-            dict(
-                today=today(),
-                ai=configured(),
-                records=[
-                    pack(x)
-                    for x in rows.filter(
-                        kind__in=["profile", "plan", "skill"]
-                    ).order_by("-created")
-                ],
-            )
+            [pack(x) for x in rows.filter(kind="plan").order_by("-created")]
         )
+    if action == "summary":
+        current = today()
+        records = []
+        for row in rows.filter(kind__in=["profile", "plan", "skill"]).order_by(
+            "-created"
+        ):
+            item = pack(row)
+            if (
+                args.get("compact") == "1"
+                and row.kind == "plan"
+                and row.data.get("end", "") < str(current)
+            ):
+                # Keep identity and labels for history. Full rows are required before editing.
+                item["data"] = {
+                    k: v for k, v in row.data.items() if k in ("name", "status", "end")
+                }
+            records.append(item)
+        return Response(dict(today=current, ai=configured(), records=records))
     if action == "export":
         limit("export" + str(user.pk), 6, 3600)
         return Response([pack(x) for x in rows.iterator()])
@@ -106,6 +115,9 @@ def hub(request, action):
         ):
             titles.setdefault(data.get("thread", "default"), data["question"][:60])
         return Response(list(titles.items()))
+    if action == "dashboard":
+        end = today()
+        return Response(report(user, end - 29 * DAY, end, dashboard=True))
     if action == "overview":
         return Response(overview(rows))
     if action == "chat":
@@ -134,6 +146,8 @@ def hub(request, action):
                     ]
             return Response(past)
         if action == "report":
+            if args.get("section") == "skills":
+                return Response(skill_progress(rows, start, end))
             return Response(report(user, start, end))
         results = rows.filter(
             day__range=(start, end),

@@ -1,16 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Activity, ArrowLeft, LogOut, ShieldCheck } from 'lucide-react'
 import { Context, api, useSite } from '../../services/api'
-import type { User } from '../../types'
+import { sessionKey, type TrainingSession } from './Entry'
 import { Fields, steps, assessment } from './Editor'
 import type { Values } from './model'
 
 const root = '/performance-hub',
   signin = root + '/sign-in',
   signup = root + '/sign-up'
-const sessionKey = ['training-session']
+
 export function useAccess() {
   const cache = useQueryClient()
   const user = useSite().user
@@ -24,17 +24,10 @@ export function useAccess() {
     return result
   }
 }
-export function Portal({ children }: { children: ReactNode }) {
+export function Portal({ children, session }: { children: ReactNode; session: TrainingSession }) {
   const site = useSite(),
     path = useLocation().pathname.replace(/\/$/, '')
-  const { data, error, refetch } = useQuery({
-    queryKey: sessionKey,
-    queryFn: ({ signal }) =>
-      api<{ user: User | null }>('hub/auth/session', undefined, 'GET', signal),
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: 'always',
-  })
+  const { data, error, refetch } = session
   const user = data?.user ?? null
   return (
     <Context.Provider value={{ ...site, user }}>

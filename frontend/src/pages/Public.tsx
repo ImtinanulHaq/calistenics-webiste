@@ -7,7 +7,8 @@ import { Collection, Photo, MapView, EventDate } from '../components/Common'
 import { ErrorPage } from '../app/App'
 import type { Item } from '../types'
 import { EntryPicture } from '../components/Illustration'
-const Guide = lazy(() => import('../components/Guide'))
+import { openGuide } from '../app/locality'
+const Guide = lazy(openGuide)
 function Reading({ item }: { item?: Item }) {
   return item?.has_guide ? (
     <Suspense fallback={<p>Loading guide…</p>}>

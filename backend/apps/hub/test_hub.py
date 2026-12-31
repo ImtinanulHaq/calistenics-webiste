@@ -144,6 +144,9 @@ def test_journal(client):
     create(client, "body", dict(kg=65, height=170))
     create(client, "meal", dict(name="Lunch", protein=20, calories=300))
     report = client.get(base + "report/").json()
+    assert client.get(base + "report/?section=skills").json() == {
+        k: report[k] for k in ("weeklySkills", "practices")
+    }
     assert report["meals"][str(today())]["protein"] == 20
     assert report["series"]["Skill · Lever · Tuck · seconds"]["change"] == 50
     assert len(report["milestones"]) == 2
@@ -392,3 +395,53 @@ def test_retired_model_and_context(client, monkeypatch):
     assert not Record.objects.filter(kind="chat").exists()
     monkeypatch.setenv("GROQ_MODEL", "custom-model")
     assert model() == "custom-model"
+
+
+def test_dashboard_projection(client, django_assert_num_queries):
+    from .analytics import report
+
+    data = dict(
+        name="Session", exercises=[dict(name="Row", sets=3, reps=8, status="Completed")]
+    )
+    create(client, "workout", data)
+    user = User.objects.get(role="member")
+    end = today()
+    with django_assert_num_queries(4):
+        expected = report(user, end - 29 * DAY, end, dashboard=True)
+    result = client.get(base + "dashboard/")
+    assert result["Cache-Control"] == "private, no-store"
+    assert result.json() == expected
+    week = report(user, end - end.weekday() * DAY, end)
+    assert expected["calendar"] == week["calendar"]
+    assert expected["counts"]["Completed"] == week["counts"]["Completed"] == 1
+    assert expected["highlights"]
+    assert "series" not in expected
+    assert APIClient().get(base + "dashboard/").status_code == 403
+
+
+def test_compact_archive_keeps_full_plans_private(client):
+    member = User.objects.get(role="member")
+    past = today() - DAY
+    plan = Record.objects.create(
+        owner=member,
+        kind="plan",
+        day=past,
+        data={
+            "name": "Previous",
+            "status": "Completed",
+            "end": str(past),
+            "schedule": [{"weekday": past.weekday()}],
+        },
+    )
+    other = User.objects.create(email="other@example.test", name="Other", age=22)
+    Record.objects.create(owner=other, kind="plan", day=past, data=plan.data)
+    compact = client.get(base + "summary/?compact=1").json()["records"]
+    assert len(compact) == 1 and "schedule" not in compact[0]["data"]
+    full = client.get(base + "plans/").json()
+    assert full == client.get(base + "summary/").json()["records"]
+    assert len(full) == 1 and full[0]["data"] == plan.data
+    assert client.get(base + f"plans/?owner={other.pk}").status_code == 403
+    assert client.get(base + "report/?section=skills").json() == {
+        "weeklySkills": {},
+        "practices": {},
+    }

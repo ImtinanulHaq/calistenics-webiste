@@ -5,10 +5,11 @@ import { Routes, Route, useLocation, Link } from 'react-router-dom'
 import { Nav, Footer } from '../layouts/Nav'
 import Home from '../pages/Home'
 import { Context, loadSite } from '../services/api'
+import { openMember, prepareLinks } from './locality'
 import Public from '../pages/Public'
 import { observeSections } from './motion'
-const Hub = lazy(() => import('../features/hub/Hub'))
-const Member = lazy(() => import('../pages/Member'))
+import { Entry } from '../features/hub/Entry'
+const Member = lazy(openMember)
 const Admin = lazy(() => import('../pages/Admin'))
 export function ErrorPage({ message, code }: { message: string; code?: string }) {
   const page = useContext(Context)?.items.find((i) => i.kind === 'pages' && i.slug === code)
@@ -36,6 +37,7 @@ function Loading() {
 export default function App() {
   const { pathname } = useLocation()
   const { data, isLoading } = useQuery({ queryKey: ['site'], queryFn: loadSite })
+  useEffect(() => data && prepareLinks(pathname, data.items), [pathname, data])
   useEffect(() => {
     if (data && pathname !== '/admin') return observeSections()
   }, [pathname, data])
@@ -69,7 +71,7 @@ export default function App() {
       >
         <main id="main">
           <Routes>
-            <Route path="/performance-hub/*" element={<Hub />} />
+            <Route path="/performance-hub/*" element={<Entry />} />
             <Route path="/" element={<Home />} />
             <Route
               path="/admin"
