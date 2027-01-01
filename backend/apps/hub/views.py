@@ -9,7 +9,7 @@ from rest_framework.response import Response
 
 from apps.accounts.security import limit
 
-from .analytics import overview, report, skill_progress
+from .analytics import body_trends, overview, plan_progress, report, skill_progress
 from .coach import answer, configured
 from .devices import active
 from .journal import DAY, check, pack, save, today
@@ -83,6 +83,8 @@ def hub(request, action):
         return Response({"ok": True})
     if request.method != "GET":
         raise ValidationError("Invalid operation.")
+    if action == "plan-progress":
+        return Response(plan_progress(rows, today()))
     if action == "plans":
         return Response(
             [pack(x) for x in rows.filter(kind="plan").order_by("-created")]
@@ -148,7 +150,9 @@ def hub(request, action):
         if action == "report":
             if args.get("section") == "skills":
                 return Response(skill_progress(rows, start, end))
-            return Response(report(user, start, end))
+            if args.get("section") == "body":
+                return Response(body_trends(rows, start, end))
+            return Response(report(user, start, end, section=args.get("section")))
         results = rows.filter(
             day__range=(start, end),
             kind__in=["workout", "practice", "meal", "body", "revision"],

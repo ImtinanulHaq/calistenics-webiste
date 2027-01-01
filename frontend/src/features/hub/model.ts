@@ -38,6 +38,7 @@ export type Data = {
   ai?: boolean
   custom?: boolean
   rest?: boolean
+  minutes?: number
 }
 export type Row = {
   created?: string
@@ -160,4 +161,14 @@ export function template(steps: string) {
       category: parts.length >= 4 ? parts[0] : 'Training',
     }))
   })
+}
+
+export function workoutState(row: Row) {
+  if (row.data.rest) return 'Recovery'
+  const entries = row.data.exercises || []
+  if (!entries.length) return 'No exercises'
+  if (entries.every((e) => e.status === 'Completed' || e.status === 'Replaced')) return 'Completed'
+  if (entries.every((e) => e.status === 'Pending')) return 'Pending'
+  if (entries.every((e) => e.status === 'Skipped')) return 'Skipped'
+  return 'Partial'
 }

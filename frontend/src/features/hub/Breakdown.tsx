@@ -44,7 +44,7 @@ export function Breakdown({ report: r }: { report: Report }) {
               {total}
             </div>
             <p>{label}</p>
-            <small>Gold · complete / Mint · partial / Grey · skipped</small>
+            <small>Accent · complete / Mint · partial / Grey · skipped</small>
           </article>
         )}
         {Object.keys(r.distribution).length > 0 && (
@@ -56,6 +56,7 @@ export function Breakdown({ report: r }: { report: Report }) {
         )}
         <article>
           <h3>What changed</h3>
+          {!r.insights.length && <p>Log comparable sessions on different dates to see changes.</p>}
           {r.insights.slice(0, 4).map((x) => (
             <p key={x}>{x}</p>
           ))}
@@ -120,7 +121,7 @@ export function Nutrition({
   start,
   end,
 }: {
-  report: Report
+  report: Pick<Report, 'series' | 'meals' | 'advice' | 'targets'>
   start: string
   end: string
 }) {
@@ -160,7 +161,7 @@ export function Nutrition({
         Missing meals can make totals misleading.
       </small>
       {Object.keys(series).length > 0 && (
-        <Charts key={start + end} report={{ ...r, series }} start={start} end={end} />
+        <Charts key={start + end} report={{ series }} start={start} end={end} />
       )}
     </>
   )

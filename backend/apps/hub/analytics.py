@@ -60,7 +60,24 @@ def skill_progress(rows, start, end):
     return dict(weeklySkills=detail.skills, practices=detail.practices)
 
 
-def report(user, start, end, *, dashboard=False):
+BODY_KEYS = ("kg", "height", "fat", "waist", "chest")
+
+
+def body_trends(rows, start, end):
+    series = defaultdict(list)
+    for day, data in (
+        rows.filter(kind="body", day__range=(start, end))
+        .order_by("day", "created")
+        .values_list("day", "data")
+        .iterator()
+    ):
+        for key in BODY_KEYS:
+            if data.get(key) is not None:
+                series["Body · " + key].append([str(day), data[key]])
+    return {"series": {name: trend(points) for name, points in series.items()}}
+
+
+def report(user, start, end, *, dashboard=False, section=None):
     rows = Record.objects.filter(owner=user)
     plans = list(rows.filter(kind="plan", day__lte=end, data__end__gte=str(start)))
     skills = dict(rows.filter(kind="skill").values_list("pk", "data"))
@@ -101,7 +118,7 @@ def report(user, start, end, *, dashboard=False):
                 if key in d:
                     meals[day][key] += d[key]
         if r.kind == "body":
-            for key in ["kg", "height", "fat", "waist", "chest"]:
+            for key in BODY_KEYS:
                 point("Body · " + key, d.get(key))
         if r.kind == "practice":
             skill = skills[r.parent_id]
@@ -241,6 +258,14 @@ def report(user, start, end, *, dashboard=False):
         series["Monthly · training days"].append([max(str(start), month), len(dates)])
     breakdown = detail.finish(daily, meals, skills, series)
     trends = {k: trend(v) for k, v in series.items()}
+    if section == "records":
+        return dict(
+            series={
+                k: v
+                for k, v in trends.items()
+                if k.startswith(("Exercise · ", "Skill · "))
+            }
+        )
     p = rows.filter(kind="profile").values_list("data", flat=True).first() or {}
     advice = guidance(
         user, start, end, p, counts, recent, skips, meals, trends, breakdown["programs"]
@@ -273,6 +298,24 @@ def report(user, start, end, *, dashboard=False):
         )
 
     targets = {key: p[key] for key in detail.units if p.get(key)}
+    if section == "nutrition":
+        return dict(
+            series={
+                k: v
+                for k, v in trends.items()
+                if k.startswith(("Intake · ", "Weekly intake · "))
+            },
+            targets=targets,
+            meals=meals,
+            advice={k: v for k, v in advice.items() if k == "Nutrition"},
+        )
+    if section == "recommendations":
+        return dict(advice=advice)
+    if section == "recovery":
+        return dict(
+            counts={k: counts[k] for k in ("Recovery days", "Sessions")},
+            advice={k: v for k, v in advice.items() if k == "Recovery"},
+        )
     insights = []
     if weeks:
         peak, n = weeks.most_common(1)[0]
@@ -531,3 +574,45 @@ def overview(rows):
         activity=latest,
         peaks=[[*k, *v] for k, v in peaks.items()],
     )
+
+
+def plan_progress(rows, current):
+    """All plans in two queries, with the same historical schedule as reports."""
+    plans = list(rows.filter(kind="plan").only("day", "data", "owner"))
+    if not plans:
+        return {}
+    due = scheduled_sessions(plans, min(p.day for p in plans), current)
+    totals = Counter(pk for pk, _ in due)
+    completed = Counter()
+    logged = set()
+    for parent, day, data in (
+        rows.filter(kind="workout", parent__isnull=False, day__lte=current)
+        .values_list("parent_id", "day", "data")
+        .iterator()
+    ):
+        if (parent, day) in due:
+            state = status(data)
+            if state == "Completed":
+                completed[parent] += 1
+            if state not in ("Pending", "Partial"):
+                logged.add((parent, day))
+    result = {}
+    for plan in plans:
+        cursor = max(current, plan.day)
+        end = date.fromisoformat(plan.data["end"])
+        weekdays = {x["weekday"] for x in plan.data["schedule"]}
+        upcoming = None
+        if plan.data["status"] == "Active":
+            while cursor <= end and cursor < max(current, plan.day) + 8 * DAY:
+                if (
+                    cursor.weekday() in weekdays
+                    and between(cursor, plan)
+                    and (plan.pk, cursor) not in logged
+                ):
+                    upcoming = str(cursor)
+                    break
+                cursor += DAY
+        result[str(plan.pk)] = dict(
+            due=totals[plan.pk], done=completed[plan.pk], next=upcoming
+        )
+    return result

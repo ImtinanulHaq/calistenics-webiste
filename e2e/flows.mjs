@@ -33,8 +33,26 @@ const fill = (name, value) =>
     .locator('[name="' + name + '"]')
     .first()
     .fill(value);
-const click = (name) =>
-  page.getByRole("button", { name, exact: true }).first().click();
+const click = async (name) => {
+  if (
+    page.viewportSize().width <= 900 &&
+    [
+      "Programs",
+      "Body",
+      "Profile",
+      "Recommendations",
+      "Help",
+      "Nutrition",
+      "Settings",
+      "Personal records",
+      "Activity",
+      "Recovery",
+    ].includes(name)
+  ) {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+  }
+  await page.getByRole("button", { name, exact: true }).first().click();
+};
 const mail = "http://127.0.0.1:8025/api/v1";
 const seen = new Set();
 async function otp(email, remember = false) {
@@ -215,6 +233,12 @@ try {
   await page.getByLabel("Best hold (seconds)").fill("5");
   await click("Save record");
   await saved();
+  await click("View details →");
+  await expect(page.getByText(/30-day best at Tuck/)).toContainText(
+    "5 seconds",
+  );
+  await page.goBack();
+  await expect(page.getByText("Skill journal")).toBeVisible();
   await click("Nutrition");
   await click("Add meal");
   await page.getByLabel("Meal", { exact: true }).fill("Lunch");
@@ -235,6 +259,40 @@ try {
   }
   await click("Save record");
   await saved();
+  await click("View details →");
+  await expect(page.getByText("Recurring schedule")).toBeVisible();
+  await expect(
+    page.getByText(/0 of 1 scheduled sessions completed/),
+  ).toBeVisible();
+  await click("Workout");
+  await click("Rest instead");
+  await click("Save record");
+  await saved();
+  await expect(page.getByText("Resume planned workout")).toBeVisible();
+  await click("Collapse sidebar");
+  await click("Expand sidebar");
+  await click("Settings");
+  await click("Light");
+  await click("Copper");
+  await page.getByLabel("Latest weight").uncheck();
+  await page.reload();
+  await expect(
+    page.locator(".workspace[data-theme=Light][data-accent=Copper]"),
+  ).toBeVisible();
+  await expect(page.getByLabel("Latest weight")).not.toBeChecked();
+  await click("System");
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator(".workspace")).toHaveAttribute(
+      "data-theme",
+      new RegExp(colorScheme, "i"),
+    );
+  }
+  await click("Restore defaults");
+  await expect(page.getByLabel("Latest weight")).toBeChecked();
+  await expect(
+    page.locator(".workspace[data-theme=Dark][data-accent=Gold]"),
+  ).toBeVisible();
   await page.setViewportSize({ width: 320, height: 640 });
   for (const section of [
     "Overview",

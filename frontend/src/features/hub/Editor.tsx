@@ -1,9 +1,9 @@
+import { Fields, steps, assessment, type Field } from './Fields'
 import { lazy, Suspense, useState } from 'react'
 import { useSite } from '../../services/api'
 import { days, duration, levels, type Row, type Values } from './model'
 const Portion = lazy(() => import('./Portion').then((m) => ({ default: m.Portion })))
 
-type Field = [string, string, (string | string[])?]
 const performance: Field[] = [
   ['sets', 'Sets', 'number'],
   ['reps', 'Reps per set', 'number'],
@@ -73,110 +73,6 @@ const forms = new Map<string, Field[]>([
     ],
   ],
 ])
-export const assessment = [
-  'Push-ups',
-  'Pull-ups',
-  'Dips',
-  'Squats',
-  'Plank seconds',
-  'L-sit seconds',
-  'Tuck planche seconds',
-  'Handstand seconds',
-  'Muscle-ups',
-]
-export const steps: Field[][] = [
-  [
-    ['gender', 'Gender'],
-    ['country', 'Country'],
-    ['city', 'City'],
-    ['level', 'Training level', levels],
-    ['frequency', 'Days per week', 'number'],
-    ['minutes', 'Minutes per session', 'number'],
-    ['equipment', 'Available equipment'],
-    ['gym', 'Gym experience'],
-    ['calisthenics', 'Calisthenics experience'],
-    ['preferences', 'Training preferences'],
-    ['skills', 'Current skills'],
-    ['target_weight', 'Target weight (kg)', 'number'],
-    ['background', 'Your background', 'textarea'],
-  ],
-  [['lever', 'Front lever progression']],
-  [
-    ['recovery', 'Recovery preferences'],
-    ['limitations', 'Injuries, pain, limitations or recovery concerns', 'textarea'],
-    ['sleep', 'Hours of sleep', 'number'],
-    ['activity', 'Daily activity level'],
-    ['diet', 'Food preferences, restrictions & availability'],
-    ['budget', 'Meal budget'],
-    ['calories', 'Daily energy goal (kcal)', 'number'],
-    ['protein', 'Daily protein goal (g)', 'number'],
-    ['carbs', 'Daily carbohydrate goal (g)', 'number'],
-    ['fat', 'Daily fat goal (g)', 'number'],
-    ['water', 'Daily water goal (ml)', 'number'],
-    [
-      'ai',
-      'Allow AI Coach to send my questions, recent chat and relevant training summaries to Groq',
-      'checkbox',
-    ],
-  ],
-]
-export function Fields({
-  fields,
-  values,
-  change,
-}: {
-  fields: Field[]
-  values: Values
-  change: (v: Values) => void
-}) {
-  return (
-    <div className="hubGrid">
-      {fields.map(([key, label, type]) => {
-        const value = Reflect.get(values, key) ?? ''
-        function edit(v: string | boolean) {
-          const next = { ...values }
-          if (v === '') Reflect.deleteProperty(next, key)
-          else Reflect.set(next, key, v)
-          change(next)
-        }
-        return (
-          <label key={key}>
-            {label}
-            {Array.isArray(type) ? (
-              <select value={String(value)} onChange={(e) => edit(e.target.value)}>
-                <option value="">Choose…</option>
-                {type.map((x, i) => (
-                  <option key={x} value={key === 'weekday' ? i : x}>
-                    {x}
-                  </option>
-                ))}
-              </select>
-            ) : type === 'textarea' ? (
-              <textarea value={String(value)} onChange={(e) => edit(e.target.value)} />
-            ) : type === 'checkbox' ? (
-              <input type="checkbox" checked={!!value} onChange={(e) => edit(e.target.checked)} />
-            ) : (
-              <input
-                type={type || 'text'}
-                step="any"
-                min={type === 'number' ? 0 : undefined}
-                list={
-                  key === 'actual' || key === 'alternative' || key === 'name'
-                    ? 'exercises'
-                    : key === 'stage' || key === 'target'
-                      ? 'stages'
-                      : undefined
-                }
-                value={String(value)}
-                onChange={(e) => edit(e.target.value)}
-              />
-            )}
-          </label>
-        )
-      })}
-    </div>
-  )
-}
 export function Editor({
   row,
   save,
@@ -193,6 +89,7 @@ export function Editor({
   const [item, set] = useState(row),
     [step, next] = useState(0)
   const [weekday, selectDay] = useState(Number(row.data.schedule?.[0]?.weekday ?? 0))
+  const [issue, explain] = useState('')
   const [period, choose] = useState('')
   const { user } = useSite()
   const { data: d, day, kind } = item
@@ -210,6 +107,7 @@ export function Editor({
     replace(copy)
   }
   function replace(entries: Values[]) {
+    explain('')
     set({ ...item, data: { ...d, [key]: entries } })
   }
   const fields = [...(forms.get(kind) || [])]
@@ -236,9 +134,14 @@ export function Editor({
           next(step + 1)
           return
         }
+        if (plan && !list.length) {
+          explain('Select a weekday and add at least one exercise.')
+          return
+        }
         if (plan) {
           const invalid = list.find((x) => !String(x.name || '').trim())
           if (invalid) {
+            explain('Name each exercise on ' + days.at(Number(invalid.weekday)) + ' before saving.')
             selectDay(Number(invalid.weekday))
             return
           }
@@ -246,6 +149,13 @@ export function Editor({
         save(item)
       }}
     >
+      {plan && <span className="overline">01 · Plan details</span>}
+      {work && !d.rest && (
+        <p>
+          {list.filter((v) => ['Replaced', 'Completed'].includes(String(v.status))).length} of{' '}
+          {list.length} exercises completed. Save pending work to resume from your journal.
+        </p>
+      )}
       <h2>
         {profile ? ['Your background', 'Strength & goals', 'Recovery & privacy'].at(step) : kind}
       </h2>
@@ -383,6 +293,7 @@ export function Editor({
                 {new Set(list.map((x) => String(x.weekday))).size} training days per week. Select a
                 day to build its routine.
               </p>
+              <span className="overline">02 · Build your week</span>
               <div className="weekPicker">
                 {days.map((name, i) => {
                   const count = list.filter((x) => Number(x.weekday) === i).length
@@ -481,9 +392,11 @@ export function Editor({
                 {work && (
                   <>
                     <p>
+                      {v.prescription && 'Prescribed · '}
                       {v.prescription} {v.instructions}{' '}
                       {v.alternative && 'Alternative · ' + v.alternative}
                     </p>
+                    <b>Performed</b>
                     <label>
                       <input
                         type="checkbox"
@@ -520,6 +433,16 @@ export function Editor({
           )}
         </>
       )}
+      {plan && (
+        <>
+          <span className="overline">03 · Review and save</span>
+          <p>
+            {list.length} exercises · {7 - new Set(list.map((x) => x.weekday)).size} rest days per
+            week · {day} to {d.end}
+          </p>
+        </>
+      )}
+      {issue && <p role="alert">{issue}</p>}
       <div className="hubActions">
         {profile && step > 0 && (
           <button type="button" onClick={() => next(step - 1)}>

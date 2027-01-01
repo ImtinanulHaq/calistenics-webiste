@@ -1,10 +1,11 @@
+import { Appearance } from './Appearance'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Activity, ArrowLeft, LogOut, ShieldCheck } from 'lucide-react'
 import { Context, api, useSite } from '../../services/api'
 import { sessionKey, type TrainingSession } from './Entry'
-import { Fields, steps, assessment } from './Editor'
+import { Fields, steps, assessment } from './Fields'
 import type { Values } from './model'
 
 const root = '/performance-hub',
@@ -29,6 +30,14 @@ export function Portal({ children, session }: { children: ReactNode; session: Tr
     path = useLocation().pathname.replace(/\/$/, '')
   const { data, error, refetch } = session
   const user = data?.user ?? null
+  if (user && !error)
+    return path === root ? (
+      <Context.Provider value={{ ...site, user }}>
+        <Appearance key={user.id}>{children}</Appearance>
+      </Context.Provider>
+    ) : (
+      <Navigate replace to={root} />
+    )
   return (
     <Context.Provider value={{ ...site, user }}>
       <div className="training" data-theme="Dark">
@@ -48,12 +57,6 @@ export function Portal({ children, session }: { children: ReactNode; session: Tr
             </div>
           ) : !data ? (
             <p role="status">Checking your training session…</p>
-          ) : user ? (
-            path === root ? (
-              <div key={user.id}>{children}</div>
-            ) : (
-              <Navigate replace to={root} />
-            )
           ) : path === signin || path === signup ? (
             <Access key={path} register={path === signup} />
           ) : (
@@ -64,7 +67,7 @@ export function Portal({ children, session }: { children: ReactNode; session: Tr
     </Context.Provider>
   )
 }
-function Logout() {
+export function Logout() {
   const access = useAccess()
   const [error, set] = useState('')
   return (

@@ -1,3 +1,4 @@
+import { useAppearance } from './Appearance'
 import { useState } from 'react'
 import { useSite } from '../../services/api'
 import { useAccess } from './Portal'
@@ -103,113 +104,229 @@ function Skills({ records, stats }: { records: Row[]; stats?: Lifetime }) {
 type Snapshot = Pick<Report, 'calendar' | 'counts' | 'advice'> & {
   highlights: { name: string; date: string; best: number }[]
 }
-export function Dashboard({ records, today }: { records: Row[]; today: string }) {
+function Metric({ label, value, hint }: { label: string; value: React.ReactNode; hint: string }) {
+  return (
+    <div>
+      <span>{label}</span>
+      <strong>{value}</strong>
+      <small>{hint}</small>
+    </div>
+  )
+}
+export function useOverview(active: boolean) {
+  const week = useHub<Snapshot>('dashboard', active)
+  const lifetime = useHub<Lifetime>('overview', active)
+  return { week, lifetime }
+}
+
+export function Dashboard({
+  stats,
+  records,
+  today,
+  focus,
+  setup,
+  go,
+  weight,
+  meal,
+}: {
+  records: Row[]
+  today: string
+  stats: ReturnType<typeof useOverview>
+  focus: React.ReactNode
+  setup: () => void
+  go: (name: string) => void
+  weight: () => void
+  meal: () => void
+}) {
+  const { user } = useSite()
+  const { prefs, change } = useAppearance()
   const start = add(today, -((new Date(today).getUTCDay() + 6) % 7))
-  const week = useHub<Snapshot>('dashboard')
-  const { data: life, error } = useHub<Lifetime>('overview')
-  const p = records.find((x) => x.kind === 'profile')?.data
+  const {
+    week,
+    lifetime: { data: life, error },
+  } = stats
+  const profile = records.find((r) => r.kind === 'profile')?.data
+  const plans = records.filter((r) => r.kind === 'plan')
+  const skills = records.filter((r) => r.kind === 'skill')
   const counts = week.data?.counts
-  const highlights = week.data?.highlights || []
+  const goals = profile?.goals || []
+  const best = week.data?.highlights || []
+  const steps = [
+    { label: 'Start assessment', done: !!profile, action: setup },
+    { label: 'Set your first goal', done: !!goals.length, action: setup },
+    { label: 'Choose a program', done: !!plans.length, action: () => go('Programs') },
+    { label: 'Log workout', done: !!life?.completed, action: () => go('Workout') },
+    { label: 'Practice a skill', done: !!skills.length, action: () => go('Skills') },
+  ]
+  const next = steps.find((s) => !s.done)
+  const stamp = new Date().toLocaleDateString('en-GB', {
+    timeZone: prefs.zone,
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+  const active = plans.find(
+    (p) => p.data.status === 'Active' && p.day <= today && p.data.end! >= today,
+  )
   return (
     <>
-      {(error || week.error) && <p role="alert">{error?.message || week.error?.message}</p>}
-      <div className="numbers">
+      <div className="salute">
         <div>
-          Week to date<strong>{counts ? counts.Completed || 0 : '…'}</strong>workouts completed
+          <h2>Welcome, {user?.name}</h2>
+          <p>
+            {stamp} · {prefs.zone === 'Asia/Karachi' ? 'Pakistan time' : prefs.zone} ·{' '}
+            {profile?.level || 'Training journal'}
+          </p>
         </div>
-        <div>
-          All time<strong>{life?.completed ?? '…'}</strong>completed
-        </div>
-        <div>
-          Training hours<strong>{life?.hours ?? '—'}</strong>logged duration
-        </div>
-        <div>
-          Streak<strong>{life?.streak ?? '—'}</strong>completed training days
-        </div>
-        <div>
-          Weight<strong>{life?.body.kg?.[0] ?? '—'}</strong>kg · latest entry
+        <div className="hubActions">
+          <button onClick={weight}>Log weight</button>
+          <button onClick={meal}>Log meal</button>
         </div>
       </div>
-      <div className="hubGrid">
-        <article>
-          <h3>This week</h3>
+      {(error || week.error) && <p role="alert">{error?.message || week.error?.message}</p>}
+      <div className="dayGrid">
+        <section className="focusPanel">
+          <span className="overline">
+            Today’s workout{prefs.zone !== 'Asia/Karachi' && ' · ' + today + ' PKT'}
+          </span>
+          {focus}
+        </section>
+        <section className="pace">
+          <span className="overline">Week to date</span>
+          <div className="paceValue">
+            <strong>{counts ? counts.Completed || 0 : '…'}</strong> workouts completed
+          </div>
           <div className="week">
             {'MTWTFSS'.split('').map((letter, i) => {
               const day = add(start, i),
                 events = week.data && Reflect.get(week.data.calendar, day)
+              const done = events?.some((x) => x === 'Completed' || x === 'Custom · Completed')
+              const info = day + ' · ' + (events?.join(', ') || 'No log')
               return (
                 <span
                   key={day}
-                  title={day + ' · ' + (events?.join(', ') || 'No log')}
-                  data-active={events?.some((x) => x.endsWith('Completed'))}
+                  title={info}
+                  aria-label={info}
+                  data-active={done}
+                  aria-current={day === today ? 'date' : undefined}
                 >
                   {letter}
+                  <b>{done ? '✓' : events?.length ? '•' : '–'}</b>
                 </span>
               )
             })}
           </div>
-          <p>
-            {week.isLoading
-              ? 'Reading this week’s schedule…'
-              : counts?.Scheduled
-                ? (counts['Plan completions'] || 0) +
-                  ' of ' +
-                  counts.Scheduled +
-                  ' scheduled sessions completed'
-                : 'No scheduled workouts so far this week.'}
-          </p>
-        </article>
-        <article>
-          <h3>Current program</h3>
-          <Current {...{ records, today }} />
-        </article>
-        <article>
-          <h3>Next steps</h3>
-          {week.data?.advice.Training || (week.isLoading && 'Reviewing your sessions…')}
-        </article>
-        <article>
-          <h3>Active goals</h3>
-          <Goals data={p} />
-        </article>
-        <article>
-          <h3>Skills in progress</h3>
-          <Skills records={records} stats={life} />
-        </article>
-        <article>
-          <h3>Recovery</h3>
-          {p?.sleep != null && <p>{p.sleep} hours of sleep</p>}
-          {week.data?.advice.Recovery ||
-            (week.isLoading
-              ? 'Checking recovery…'
-              : 'Log sleep or recovery notes in your profile.')}
-        </article>
-        <article>
-          <h3>Recent activity</h3>
-          {!life
-            ? '—'
-            : life.activity.length
-              ? life.activity.map(([d, n], i) => (
-                  <p key={i}>
-                    {d} · {n}
-                  </p>
-                ))
-              : 'Your sessions and skill practice will appear here.'}
-        </article>
-        <article>
-          <h3>30-day records</h3>
-          {!week.data
-            ? '—'
-            : highlights.length
-              ? highlights.map((h) => (
-                  <p key={h.name}>
-                    {h.name} · <b>{h.best}</b>
-                    <br />
-                    {h.date}
-                  </p>
-                ))
-              : 'Log reps or holds to compare your best efforts.'}
-        </article>
+          {counts?.Scheduled ? (
+            <>
+              <progress
+                aria-label="Completed scheduled sessions"
+                max={counts.Scheduled}
+                value={counts['Plan completions'] || 0}
+              />
+              <small>
+                {counts['Plan completions'] || 0} of {counts.Scheduled} scheduled sessions complete
+              </small>
+            </>
+          ) : (
+            <small>{counts ? 'No scheduled sessions so far.' : 'Reading schedule…'}</small>
+          )}
+        </section>
       </div>
+      {prefs.setup && next && (!profile || life) && (
+        <div className="setupStep">
+          <span>
+            Setup · {steps.filter((s) => s.done).length} of {steps.length}
+          </span>
+          <button aria-label={next.label} onClick={next.action}>
+            {next.label} →
+          </button>
+          <button onClick={() => change({ setup: false })}>Skip setup</button>
+        </div>
+      )}
+      <div className="compactMetrics">
+        <Metric
+          label="Training time"
+          value={life?.hours != null ? life.hours + ' h' : '—'}
+          hint="All logged sessions"
+        />
+        <Metric label="Current streak" value={life?.streak ?? '—'} hint="Training days" />
+        <Metric label="Completed" value={life?.completed ?? '—'} hint="All workouts" />
+        {prefs.body && (
+          <Metric
+            label="Weight"
+            value={life?.body.kg ? life.body.kg[0] + ' kg' : '—'}
+            hint={life?.body.kg?.[1] || 'No entry yet'}
+          />
+        )}
+      </div>
+      <div className="digest">
+        <section>
+          <h3>Next focus</h3>
+          <p>
+            {week.data?.advice.Training ||
+              (week.isLoading
+                ? 'Reviewing your sessions…'
+                : 'Review your current plan and training goals.')}
+          </p>
+          {active && (
+            <p>
+              <b>{active.data.name}</b> · through {active.data.end}
+            </p>
+          )}
+          {goals.length > 0 && (
+            <p>Goal · {(goals.find((g) => g.priority === 'High') || goals[0]).name}</p>
+          )}
+          <button onClick={() => go(active ? 'Recommendations' : 'Programs')}>
+            {active ? 'Review guidance' : 'Browse programs'}
+          </button>
+        </section>
+        {prefs.activity && (
+          <section>
+            <h3>Recent activity</h3>
+            {!life ? (
+              <p>Reading activity…</p>
+            ) : life.activity.length ? (
+              life.activity.slice(0, 4).map(([d, n], i) => (
+                <div className="logLine" key={i}>
+                  <time>{d.slice(5)}</time>
+                  {n}
+                </div>
+              ))
+            ) : (
+              <p>Your first session or skill practice will appear here.</p>
+            )}
+            <button onClick={() => go('Activity')}>View history</button>
+          </section>
+        )}
+        {prefs.skills && skills.length > 0 && (
+          <section>
+            <h3>Skill development</h3>
+            <Skills records={skills.slice(0, 3)} stats={life} />
+            <button onClick={() => go('Skills')}>Practice a skill</button>
+          </section>
+        )}
+        {prefs.highlights && best.length > 0 && (
+          <section>
+            <h3>30-day bests</h3>
+            {best.map((x) => (
+              <div className="logLine" key={x.name}>
+                <time>{x.date.slice(5)}</time>
+                <span>{x.name}</span>
+                <b>{x.best}</b>
+              </div>
+            ))}
+            <button onClick={() => go('Personal records')}>Explore records</button>
+          </section>
+        )}
+      </div>
+      <details>
+        <summary>Program, goals & recovery</summary>
+        <Current records={records} today={today} />
+        <Goals data={profile} />
+        {profile?.sleep != null && <p>{profile.sleep} hours of sleep</p>}
+        <p>{week.data?.advice.Recovery}</p>
+      </details>
     </>
   )
 }

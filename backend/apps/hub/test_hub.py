@@ -445,3 +445,77 @@ def test_compact_archive_keeps_full_plans_private(client):
         "weeklySkills": {},
         "practices": {},
     }
+
+
+def test_progress_scope_and_recovery(client, django_assert_num_queries):
+    from .analytics import plan_progress
+
+    d = today()
+    schedule = [dict(weekday=d.weekday(), name="Row")]
+    plan = create(
+        client,
+        "plan",
+        dict(name="Test", end=str(d + DAY * 8), schedule=schedule, status="Active"),
+    )
+    user = User.objects.get(role="member")
+    other = User.objects.create(email="unrelated@example.test", name="Other", age=25)
+    Record.objects.create(owner=other, kind="plan", day=d, data=plan["data"])
+    path = base + "plan-progress/"
+    assert client.get(path).json() == {plan["id"]: dict(done=0, due=1, next=str(d))}
+    create(
+        client, "workout", dict(name="Rest", rest=True, exercises=[]), parent=plan["id"]
+    )
+    with django_assert_num_queries(2):
+        stats = plan_progress(user.record_set.all(), d)
+    assert stats[plan["id"]] == dict(done=0, due=1, next=str(d + 7 * DAY))
+    assert client.get(base + "report/").json()["counts"].get("Missed", 0) == 0
+    assert client.get(path + "?owner=" + str(other.pk)).status_code == 403
+    assert APIClient().get(path).status_code == 403
+
+
+def test_repeated_skill(client):
+    create(client, "skill", dict(name="Lever", stage="Tuck", mode="Static"))
+    create(client, "skill", dict(name="lever", stage="Advanced", mode="Static"), 400)
+    assert Record.objects.filter(kind="skill").count() == 1
+
+
+def test_report_sections(client, django_assert_num_queries):
+    from .analytics import body_trends
+
+    create(client, "body", dict(kg=70, height=172, waist=76))
+    create(client, "meal", dict(name="Breakfast", protein=20, water=250))
+    create(
+        client,
+        "workout",
+        dict(name="Push", exercises=[dict(name="Dip", reps=6, status="Completed")]),
+    )
+    url = base + "report/"
+    full = client.get(url)
+    data = full.json()
+    member = User.objects.get(role="member")
+    with django_assert_num_queries(1):
+        body_trends(Record.objects.filter(owner=member), today(), today())
+    for section, prefix in [
+        ("body", ("Body · ",)),
+        ("records", ("Exercise · ", "Skill · ")),
+        ("nutrition", ("Intake · ", "Weekly intake · ")),
+        ("recommendations", ()),
+        ("recovery", ()),
+    ]:
+        result = client.get(url + "?section=" + section)
+        assert result["Cache-Control"] == "private, no-store"
+        assert len(result.content) < len(full.content)
+        compact = result.json()
+        if prefix:
+            assert compact["series"] and compact["series"] == {
+                k: v for k, v in data["series"].items() if k.startswith(prefix)
+            }
+        if section == "nutrition":
+            assert compact["meals"] == data["meals"]
+            assert compact["targets"] == data["targets"]
+        if section == "recommendations":
+            assert compact == {"advice": data["advice"]}
+        if section == "recovery":
+            assert compact["counts"]["Sessions"] == 1 and compact["advice"].get(
+                "Recovery"
+            ) == data["advice"].get("Recovery")

@@ -3,6 +3,8 @@ import { Minus, Bot, Send, Plus, Trash2, X } from 'lucide-react'
 import { draft, useHub, type Row } from './model'
 
 export function Coach({
+  open,
+  setOpen,
   enabled,
   consent,
   today,
@@ -11,6 +13,8 @@ export function Coach({
   busy,
   error,
 }: {
+  open: boolean
+  setOpen: (value: boolean) => void
   enabled: boolean
   consent?: boolean
   today: string
@@ -19,8 +23,7 @@ export function Coach({
   busy: boolean
   error: string
 }) {
-  const [open, setOpen] = useState(false),
-    [q, set] = useState(''),
+  const [q, set] = useState(''),
     [selected, pick] = useState(''),
     [pending, typing] = useState('')
   const [size, resize] = useState('Default')
@@ -38,7 +41,11 @@ export function Coach({
     close = useRef<HTMLButtonElement>(null)
   const threads = useHub<string[][]>('threads', open)
   const thread = selected || threads.data?.[0]?.[0] || 'default'
-  const { data, error: failure } = useHub<Row[]>('chat?thread=' + thread, open && !!threads.data)
+  const {
+    data,
+    error: failure,
+    refetch,
+  } = useHub<Row[]>('chat?thread=' + thread, open && !!threads.data)
   useEffect(() => {
     if (log.current) log.current.scrollTop = data?.length || pending ? log.current.scrollHeight : 0
   }, [data, open, pending, size])
@@ -145,7 +152,16 @@ export function Coach({
             ))}
           </select>
           <div className="transcript" role="log" ref={log}>
-            {failure?.message || threads.error?.message}
+            {failure || threads.error ? (
+              <div role="alert">
+                {failure?.message || threads.error?.message}{' '}
+                <button onClick={() => (threads.error ? threads.refetch() : refetch())}>
+                  Retry history
+                </button>
+              </div>
+            ) : (
+              !data && <p role="status">Loading conversation…</p>
+            )}
             {enabled && consent && data && !data.length && !pending && (
               <>
                 <strong>What are we working on?</strong>
@@ -166,7 +182,9 @@ export function Coach({
             )}
             {data?.map((x) => (
               <div key={x.id}>
+                <small>You</small>
                 <p className="question">{x.data.question}</p>
+                <small>Coach</small>
                 <Reply text={x.data.answer || ''} />
                 {x.created && <small>{new Date(x.created).toLocaleString()}</small>}
               </div>
@@ -215,13 +233,14 @@ export function Coach({
               <small>AI can make mistakes. Avoid identifying medical details.</small>
             </>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{error} Check the conversation before sending again.</p>}
         </div>
       )}
       <button
         className="launcher"
         aria-label={open ? 'Close coach' : 'AI Coach'}
         aria-expanded={open}
+        aria-controls={open ? 'conversation' : undefined}
         ref={button}
         onClick={() => setOpen(!open)}
       >

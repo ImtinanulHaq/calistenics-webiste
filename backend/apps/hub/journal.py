@@ -3,9 +3,11 @@ import json
 from datetime import date, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 
+from apps.accounts.models import User
 from apps.core.models import live
 
 from .models import Record
@@ -119,6 +121,16 @@ def save(user, item):
     if k == "workout" and not parent and not d["rest"]:
         d["custom"] = True
     if k == "skill":
+        if not row or row.data["name"].casefold() != d["name"].casefold():
+            # Serialize creation and renaming even when two devices submit at once.
+            User.objects.select_for_update().get(pk=user.pk)
+            duplicate = Q(data__name__iexact=d["name"])
+            if source and not row:
+                duplicate |= Q(source_id=source)
+            if rows.filter(duplicate, kind="skill").exclude(pk=item["id"]).exists():
+                raise ValidationError(
+                    "You already track this skill. Open it to log practice."
+                )
         changes = row.data.get("changes", []) if row else []
         if row and d["stage"] != row.data["stage"]:
             changes.append([str(today()), row.data["stage"], d["stage"]])

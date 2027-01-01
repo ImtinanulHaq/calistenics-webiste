@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState, useRef, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api, useSite } from '../../services/api'
 import type { Item } from '../../types'
 import {
+  workoutState,
   add,
   draft,
   pathFor,
@@ -12,106 +13,50 @@ import {
   useHub,
   type Row,
   type Summary,
-  type Report,
 } from './model'
-import { Editor } from './Editor'
+import { Bot } from 'lucide-react'
 import { History } from './History'
 import { canPrepare } from '../../app/locality'
 import type { TrainingSession } from './Entry'
 import { Portal } from './Portal'
-import { Dashboard, Profile } from './Profile'
-import { SkillWeek } from './SkillWeek'
+import { Dashboard, Profile, useOverview } from './Profile'
 
-import {
-  CircleHelp,
-  CalendarDays,
-  Dumbbell,
-  Activity,
-  ChartNoAxesCombined,
-  UserRound,
-  Apple,
-  Lightbulb,
-  ClipboardList,
-  Scale,
-} from 'lucide-react'
-import { Coach } from './Coach'
+import { Shell, useSection } from './Shell'
+import { Settings } from './Appearance'
+
 import './hub.css'
+import './workspace.css'
 
+const Editor = lazy(() => import('./Editor').then((m) => ({ default: m.Editor })))
+const Coach = lazy(() => import('./Coach').then((m) => ({ default: m.Coach })))
+const training = () => import('./Training')
+const Training = lazy(training)
 const reports = () => import('./Insights')
 const help = () => import('./Help')
 const Insights = lazy(() => reports().then((m) => ({ default: m.Insights })))
 const Help = lazy(() => help().then((m) => ({ default: m.Help })))
 function anticipate(view: string) {
   if (!canPrepare()) return
-  if (['Analytics', 'Recommendations', 'Nutrition'].includes(view)) void reports().catch(() => {})
-  if (view === 'Help') void help().catch(() => {})
-}
-const tabs = [
-  'Overview',
-  'Programs',
-  'Workout',
-  'Skills',
-  'Analytics',
-  'Recommendations',
-  'Nutrition',
-  'Body',
-  'Profile',
-  'Help',
-]
-const icons = [
-  Activity,
-  ClipboardList,
-  Dumbbell,
-  CalendarDays,
-  ChartNoAxesCombined,
-  Lightbulb,
-  Apple,
-  Scale,
-  UserRound,
-  CircleHelp,
-]
-function HubTitle() {
-  const page = useSite().items.find((x) => x.kind === 'pages' && x.slug === 'performance-hub')
-  return (
-    <>
-      <h1>{page?.title || 'Performance Hub'}</h1>
-      {page?.body && <p>{page.body}</p>}
-    </>
+  if (['Programs', 'Skills'].includes(view)) void training().catch(() => {})
+  if (
+    [
+      'Analytics',
+      'Recommendations',
+      'Nutrition',
+      'Personal records',
+      'Body',
+      'Recovery',
+      'Activity',
+    ].includes(view)
   )
+    void reports().catch(() => {})
+  if (view === 'Help') void help().catch(() => {})
 }
 export default function Hub({ session }: { session: TrainingSession }) {
   return (
     <Portal session={session}>
       <Journal />
     </Portal>
-  )
-}
-function Tabs({ view, go }: { view: string; go?: (name: string) => void }) {
-  const rail = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const node = rail.current
-    const current = node?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-    if (node && current && node.scrollWidth > node.clientWidth)
-      node.scrollLeft = current.offsetLeft - (node.clientWidth - current.offsetWidth) / 2
-  }, [view])
-  return (
-    <div ref={rail} className="hubActions hubTabs" role="group" aria-label="Training sections">
-      {tabs.map((x, i) => {
-        const Icon = icons.at(i)!
-        return (
-          <button
-            key={x}
-            aria-pressed={x === view}
-            onFocus={() => anticipate(x)}
-            onPointerEnter={() => anticipate(x)}
-            disabled={!go}
-            onClick={() => go?.(x)}
-          >
-            <Icon aria-hidden size={16} /> {x}
-          </button>
-        )
-      })}
-    </div>
   )
 }
 function Skeleton() {
@@ -127,31 +72,37 @@ function Skeleton() {
 function Journal() {
   const memberName = useSite().user?.name
   const { data, error } = useHub<Summary>('summary?compact=1')
+  const { view } = useSection()
+  const stats = useOverview(view === 'Overview' && !error)
+  if (data && !error) return <Workspace {...data} stats={stats} />
   return (
-    <div className="hub">
-      <HubTitle />
+    <Shell anticipate={anticipate}>
       {error ? (
         <p role="alert">
           {error.message} <a href="/performance-hub">Reload session</a>
         </p>
-      ) : data ? (
-        <Workspace {...data} />
       ) : (
         <>
-          <Tabs view="Overview" />
           <h2>Welcome, {memberName}</h2>
           <Skeleton />
         </>
       )}
-    </div>
+    </Shell>
   )
 }
-function Workspace({ today, records: initial, ai }: Summary) {
+function Workspace({
+  today,
+  records: initial,
+  ai,
+  stats,
+}: Summary & { stats: ReturnType<typeof useOverview> }) {
   const { items, user } = useSite()
   const cache = useQueryClient()
-  const [view, tab] = useState('Overview'),
-    [day, date] = useState(today),
+  const { view, visit } = useSection()
+  const [chosen, date] = useState(today),
     [entry, editor] = useState<Row>()
+  const [chat, openChat] = useState<boolean>()
+  const lock = useRef(false)
   const [busy, wait] = useState(false),
     [error, fail] = useState(''),
     [message, say] = useState('')
@@ -159,6 +110,7 @@ function Workspace({ today, records: initial, ai }: Summary) {
   const overview = view === 'Overview',
     work = view === 'Workout',
     skills = view === 'Skills'
+  const day = overview ? today : chosen
   const needPlans =
     (view === 'Programs' || (work && day < today)) &&
     initial.some((r) => r.kind === 'plan' && !r.data.schedule)
@@ -171,16 +123,21 @@ function Workspace({ today, records: initial, ai }: Summary) {
   const plans = records.filter((x) => x.kind === 'plan'),
     tracks = records.filter((x) => x.kind === 'skill')
   const range = 'start=' + day + '&end=' + day
-  const daily = useHub<Row[]>('history?kind=workout&' + range, work || overview)
+  const daily = useHub<Row[]>('history?' + range + '&kind=workout&page=0', work || overview)
   const splits = useHub<Record<string, import('./model').Values[]>>(
     'splits?' + range,
     work && day < today,
   )
-  const recent = useHub<Pick<Report, 'weeklySkills' | 'practices'>>(
-    'report?section=skills',
-    skills && tracks.length > 0,
-  )
   const parent = records.find((x) => x.id === entry?.parent)
+  useEffect(() => {
+    if (!entry) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [entry])
   function reset() {
     fail('')
     say('')
@@ -189,8 +146,7 @@ function Workspace({ today, records: initial, ai }: Summary) {
   }
   function go(name: string) {
     reset()
-    tab(name)
-    if (name === 'Overview') date(today)
+    visit(name)
   }
   function edit(r: Row) {
     reset()
@@ -201,7 +157,8 @@ function Workspace({ today, records: initial, ai }: Summary) {
     notice = '',
     refresh: 'journal' | 'chat' | 'none' = 'journal',
   ) {
-    if (busy) return false
+    if (lock.current) return false
+    lock.current = true
     wait(true)
     fail('')
     say('')
@@ -221,6 +178,7 @@ function Workspace({ today, records: initial, ai }: Summary) {
       fail((e as Error).message)
       return false
     } finally {
+      lock.current = false
       wait(false)
     }
   }
@@ -230,6 +188,9 @@ function Workspace({ today, records: initial, ai }: Summary) {
         await api(pathFor('save', user?.id), r)
         if (r.kind !== 'chat') {
           reset()
+          if (r.kind === 'skill' || r.kind === 'plan') {
+            if (location.hash.includes('/')) visit(view, r.id)
+          }
           if (r.kind === 'workout') date(r.day)
         }
       },
@@ -265,7 +226,7 @@ function Workspace({ today, records: initial, ai }: Summary) {
     void run(
       async () => {
         const detail = await cache.fetchQuery({
-          queryKey: ['program-library', slug],
+          queryKey: ['program-library', 'programs', slug],
           queryFn: () => api<Item>('content/programs/' + slug),
           staleTime: 30000,
         })
@@ -329,8 +290,185 @@ function Workspace({ today, records: initial, ai }: Summary) {
     edit(profile || draft('profile', today, { level: 'Beginner', goals: [] }))
   }
   const source = items.find((i) => i.id === (entry?.source || parent?.source))
+  function dailyLog() {
+    return (
+      <>
+        {work && <h2>Daily log</h2>}
+        {work && (
+          <label>
+            Training date
+            <input
+              type="date"
+              max={today}
+              value={day}
+              onChange={(e) => {
+                if (e.target.value && e.target.value <= today) date(e.target.value)
+              }}
+            />
+          </label>
+        )}
+        {overview && !plans.length && (
+          <>
+            <h3>Build your training week</h3>
+            <p>Choose a plan or log your own session.</p>
+          </>
+        )}
+        {(work || plans.length > 0) && (daily.isLoading || splits.isLoading) && <Skeleton />}
+        {daily.error?.message}
+        {splits.error?.message}
+        {(!needPlans || archive.data) &&
+          daily.data &&
+          (day === today || splits.data) &&
+          plans.map((p) => {
+            const prior = splits.data?.[p.id]
+            const moves = scheduled(prior ? { ...p, data: { ...p.data, schedule: prior } } : p, day)
+            const logged = daily.data.find((x) => x.parent === p.id)
+            if (!moves.length && !logged) return null
+            const exercises: import('./model').Values[] = moves.map(
+              ({ sets, reps, seconds, kg, rest, ...e }) => ({
+                ...e,
+                status: 'Pending',
+                prescription: [
+                  e.prescription,
+                  sets && sets + ' sets',
+                  reps && reps + ' reps',
+                  seconds && seconds + ' s',
+                  kg && kg + ' kg',
+                  rest && rest + ' s rest',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+                  .slice(0, 800),
+              }),
+            )
+            return (
+              <article key={p.id}>
+                <small>
+                  {logged ? workoutState(logged) : 'Scheduled'} ·{' '}
+                  {(logged?.data.exercises || exercises).length} exercises{' '}
+                  {logged?.data.minutes != null && ' · ' + logged.data.minutes + ' min'}
+                </small>
+                <h4>{p.data.name}</h4>
+                {(logged?.data.exercises || exercises)
+                  .slice(0, overview ? 3 : undefined)
+                  .map((x, i) => (
+                    <p key={i}>
+                      {x.status} · {x.name} {x.prescription}
+                    </p>
+                  ))}
+                <button
+                  className="btn"
+                  onClick={() =>
+                    edit(logged || draft('workout', day, { name: p.data.name, exercises }, p.id))
+                  }
+                >
+                  {logged ? 'Update workout' : 'Start workout'}
+                </button>
+                {!logged && (
+                  <button
+                    onClick={() =>
+                      edit(
+                        draft(
+                          'workout',
+                          day,
+                          { name: p.data.name, rest: true, exercises: [] },
+                          p.id,
+                        ),
+                      )
+                    }
+                  >
+                    Rest instead
+                  </button>
+                )}
+                {logged?.data.rest && moves.length > 0 && (
+                  <button
+                    onClick={() =>
+                      edit({ ...logged, data: { ...logged.data, rest: false, exercises } })
+                    }
+                  >
+                    Resume planned workout
+                  </button>
+                )}
+              </article>
+            )
+          })}
+        {(work || plans.length > 0) &&
+          (!needPlans || archive.data) &&
+          daily.data &&
+          (day === today || splits.data) &&
+          !daily.data.length &&
+          !plans.some(
+            (p) =>
+              scheduled(
+                {
+                  ...p,
+                  data: { ...p.data, schedule: splits.data?.[p.id] ?? p.data.schedule },
+                },
+                day,
+              ).length,
+          ) && (
+            <>
+              <h3>{!plans.length ? 'Build your training week' : 'No session scheduled'}</h3>
+              <p>
+                {!plans.length
+                  ? 'Choose a plan or log your own session.'
+                  : 'This day is open for recovery or a custom workout.'}
+              </p>
+            </>
+          )}
+        {daily.data
+          ?.filter((x) => !x.parent)
+          .map((x) => (
+            <div className="logLine" key={x.id}>
+              <b>{x.data.name}</b>
+              {workoutState(x)} {x.data.minutes != null && x.data.minutes + ' min'}{' '}
+              <button onClick={() => edit(x)}>Review</button>
+            </div>
+          ))}
+        <div className="hubActions">
+          {!plans.length && (
+            <button className="btn" onClick={() => go('Programs')}>
+              Choose program
+            </button>
+          )}
+          <button
+            onClick={() =>
+              edit(
+                draft('workout', day, {
+                  name: 'Custom workout',
+                  custom: true,
+                  exercises: [{ status: 'Pending' }],
+                }),
+              )
+            }
+          >
+            Custom workout
+          </button>
+          <button
+            onClick={() =>
+              edit(draft('workout', day, { name: 'Recovery', rest: true, exercises: [] }))
+            }
+          >
+            {plans.some((p) => scheduled(p, day).length) ? 'Separate rest log' : 'Rest day'}
+          </button>
+        </div>
+        {work && (
+          <>
+            <small>
+              An independent rest log adds a separate recovery entry. Use Rest instead on a plan to
+              record recovery for that scheduled session.
+            </small>
+            <Upcoming plans={plans} today={today} />
+            <h3>Entries for {day}</h3>
+            {history(range)}
+            <button onClick={() => go('Activity')}>Full workout history</button>
+          </>
+        )}
+      </>
+    )
+  }
   return (
-    <>
+    <Shell coach={() => openChat(true)} editing={!!entry} onLeave={reset} anticipate={anticipate}>
       {entry ? (
         <>
           {(entry.kind === 'plan' || entry.kind === 'workout') && (
@@ -378,20 +516,22 @@ function Workspace({ today, records: initial, ai }: Summary) {
               </Link>
             </details>
           )}
-          <Editor
-            key={entry.id}
-            row={entry}
-            save={save}
-            close={() => {
-              if (!busy) reset()
-            }}
-            busy={busy}
-            mode={parent?.data.mode}
-          />
+          <Suspense fallback={<Skeleton />}>
+            <Editor
+              key={entry.id}
+              row={entry}
+              save={save}
+              close={() => {
+                if (!busy) reset()
+              }}
+              busy={busy}
+              mode={parent?.data.mode}
+            />
+          </Suspense>
         </>
       ) : (
         <>
-          <Tabs view={view} go={go} />
+          {view === 'Settings' && <Settings />}
           {view === 'Help' && (
             <Suspense fallback={<Skeleton />}>
               <Help go={go} />
@@ -399,269 +539,67 @@ function Workspace({ today, records: initial, ai }: Summary) {
           )}
           <p role="status">{message}</p>
           {overview && (
-            <>
-              {profile?.data.avatar && (
-                <img
-                  src={'data:image/webp;base64,' + profile.data.avatar}
-                  alt="Private profile"
-                  width={100}
-                  height={100}
-                />
-              )}
-              <h2>Welcome, {user?.name}</h2>
-              <p>
-                {today} · Pakistan time · {profile?.data.level || 'Set up your training profile'}
-              </p>
-              <div className="hubActions">
-                {!profile && (
-                  <button className="btn" onClick={setup}>
-                    Start assessment
-                  </button>
-                )}
-                <button onClick={() => go('Workout')}>Log workout</button>
-                <button onClick={() => go('Skills')}>Practice a skill</button>
-                <button onClick={() => edit(draft('body', today))}>Log weight</button>
-                <button onClick={() => edit(draft('meal', today))}>Log meal</button>
-              </div>
-              {!plans.length && (
-                <article>
-                  <h3>Start your first week</h3>
-                  <p>
-                    Set a goal in Profile, choose a program and open Workout to record what you did.
-                    You can also start with a single custom workout.
-                  </p>
-                  <button onClick={() => go('Help')}>Explore the guides</button>
-                </article>
-              )}
-              <Dashboard today={today} records={records} />
-            </>
+            <Dashboard
+              stats={stats}
+              records={records}
+              today={today}
+              setup={setup}
+              go={go}
+              weight={() => edit(draft('body', today))}
+              meal={() => edit(draft('meal', today))}
+              focus={dailyLog()}
+            />
           )}
+          {work && dailyLog()}
           {needPlans &&
             !archive.data &&
             (archive.error ? <p role="alert">{archive.error.message}</p> : <Skeleton />)}
-          {view === 'Programs' && (!needPlans || archive.data) && (
-            <>
-              <h2>My programs</h2>
-              <button onClick={() => program()}>Build custom program</button>
-              <div className="hubGrid">
-                {plans.map((p) => (
-                  <article key={p.id}>
-                    <h3>{p.data.name}</h3>
-                    <p>
-                      {p.data.status} · {p.day} – {p.data.end}
-                    </p>
-                    <button onClick={() => edit(p)}>Edit, extend or pause</button>
-                    <button
-                      onClick={() =>
-                        edit(
-                          draft(
-                            'plan',
-                            today,
-                            {
-                              name: (p.data.name + ' copy').slice(0, 120),
-                              goal: p.data.goal,
-                              description: p.data.description,
-                              level: p.data.level,
-                              schedule: p.data.schedule,
-                              status: 'Active',
-                              end: add(
-                                today,
-                                (Date.parse(p.data.end!) - Date.parse(p.day)) / 86400000,
-                              ),
-                            },
-                            undefined,
-                            p.source,
-                          ),
-                        )
-                      }
-                    >
-                      Duplicate
-                    </button>
-                  </article>
-                ))}
-              </div>
-            </>
-          )}
-          {skills && (
-            <>
-              <h2>Skill journal</h2>
-              {recent.error && <p role="alert">{recent.error.message}</p>}
-              <button onClick={() => skill()}>Track custom skill</button>
-              <div className="hubGrid">
-                {tracks.map((s) => (
-                  <article key={s.id}>
-                    <h3>{s.data.name}</h3>
-                    <p>
-                      {s.data.mode} · {s.data.stage} → {s.data.target}
-                    </p>
-                    <button
-                      onClick={() =>
-                        edit(
-                          draft(
-                            'practice',
-                            today,
-                            { stage: s.data.stage, quality: 'Developing' },
-                            s.id,
-                          ),
-                        )
-                      }
-                    >
-                      Log practice
-                    </button>
-                    <button onClick={() => edit(s)}>Update progression</button>
-                    {recent.data && <SkillWeek id={s.id} today={today} report={recent.data} />}
-                    <details>
-                      <summary>Progression ladder & changes</summary>
-                      <p>
-                        {s.data.ladder ||
-                          items.find((x) => x.id === s.source)?.steps ||
-                          'Add your ladder under Update progression.'}
-                      </p>
-                      {s.data.changes?.map(([d, a, b], i) => (
-                        <p key={i}>
-                          {d} · {a} → {b}
-                        </p>
-                      ))}
-                    </details>
-                    <details>
-                      <summary>Past year</summary>
-                      <SkillHistory
-                        render={() => history('start=' + add(today, -364) + '&parent=' + s.id)}
-                      />
-                    </details>
-                  </article>
-                ))}
-              </div>
-            </>
-          )}
-          {(skills || view === 'Programs') && (
-            <>
-              <h3>The Cali Crew library</h3>
-              <div className="hubGrid">
-                {items
-                  .filter((x) => x.kind === (skills ? 'skills' : 'programs'))
-                  .map((x) => (
-                    <article key={x.id}>
-                      <h4>{x.title}</h4>
-                      <Link to={'/' + x.kind + '/' + x.slug}>Guide</Link>{' '}
-                      <button onClick={() => (skills ? skill(x) : program(x))}>
-                        {skills ? 'Track' : 'Customize'}
-                      </button>
-                    </article>
-                  ))}
-              </div>
-            </>
-          )}
-          {(work || overview) && (
-            <>
-              <h3>{overview ? 'Today’s workout' : 'Daily log'}</h3>
-              {work && (
-                <label>
-                  Training date
-                  <input
-                    type="date"
-                    max={today}
-                    value={day}
-                    onChange={(e) => {
-                      if (e.target.value && e.target.value <= today) date(e.target.value)
-                    }}
-                  />
-                </label>
-              )}
-              {(daily.isLoading || splits.isLoading) && <Skeleton />}
-              {daily.error?.message}
-              {splits.error?.message}
-              {(!needPlans || archive.data) &&
-                daily.data &&
-                (day === today || splits.data) &&
-                plans.map((p) => {
-                  const prior = splits.data?.[p.id]
-                  const moves = scheduled(
-                    prior ? { ...p, data: { ...p.data, schedule: prior } } : p,
-                    day,
-                  )
-                  const logged = daily.data.find((x) => x.parent === p.id)
-                  if (!moves.length && !logged) return null
-                  const exercises: import('./model').Values[] = moves.map(
-                    ({ sets, reps, seconds, kg, rest, ...e }) => ({
-                      ...e,
-                      status: 'Pending',
-                      prescription: [
-                        e.prescription,
-                        sets && sets + ' sets',
-                        reps && reps + ' reps',
-                        seconds && seconds + ' s',
-                        kg && kg + ' kg',
-                        rest && rest + ' s rest',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
-                        .slice(0, 800),
-                    }),
-                  )
-                  return (
-                    <article key={p.id}>
-                      <h4>{p.data.name}</h4>
-                      {(logged?.data.exercises || exercises).map((x, i) => (
-                        <p key={i}>
-                          {x.status} · {x.name} {x.prescription}
-                        </p>
-                      ))}
-                      <button
-                        onClick={() =>
-                          edit(
-                            logged || draft('workout', day, { name: p.data.name, exercises }, p.id),
-                          )
-                        }
-                      >
-                        {logged ? 'Update workout' : 'Start workout'}
-                      </button>
-                    </article>
-                  )
-                })}
-              {(!needPlans || archive.data) &&
-                daily.data &&
-                (day === today || splits.data) &&
-                !plans.some(
-                  (p) =>
-                    scheduled(
-                      {
-                        ...p,
-                        data: { ...p.data, schedule: splits.data?.[p.id] ?? p.data.schedule },
-                      },
-                      day,
-                    ).length || daily.data?.some((r) => r.parent === p.id),
-                ) && <p>Nothing scheduled. Take a recovery day or choose a program.</p>}
-              <div className="hubActions">
-                <button onClick={() => go('Programs')}>Choose program</button>
-                <button
-                  onClick={() =>
-                    edit(
-                      draft('workout', day, {
-                        name: 'Custom workout',
-                        custom: true,
-                        exercises: [{ status: 'Pending' }],
-                      }),
-                    )
-                  }
-                >
-                  Custom workout
-                </button>
-                <button
-                  onClick={() =>
-                    edit(draft('workout', day, { name: 'Recovery', rest: true, exercises: [] }))
-                  }
-                >
-                  Rest day
-                </button>
-              </div>
-              {work && history(range)}
-            </>
+          {(skills || (view === 'Programs' && (!needPlans || archive.data))) && (
+            <Suspense fallback={<Skeleton />}>
+              <Training
+                key={view}
+                today={today}
+                rows={skills ? tracks : plans}
+                edit={edit}
+                start={skills ? skill : program}
+                history={history}
+                limited={!!profile?.data.limitations}
+              />
+            </Suspense>
           )}
           {view === 'Nutrition' && (
-            <button onClick={() => edit(draft('meal', today))}>Add meal</button>
+            <div className="hubActions">
+              <button className="btn" onClick={() => edit(draft('meal', today))}>
+                Add meal
+              </button>
+              <button onClick={() => edit(draft('meal', today, { name: 'Water' }))}>
+                Log water
+              </button>
+            </div>
           )}
-          {['Nutrition', 'Analytics', 'Recommendations'].includes(view) && (
+          {view === 'Body' && (
+            <button className="btn" onClick={() => edit(draft('body', today))}>
+              Add measurement
+            </button>
+          )}
+          {view === 'Recovery' && (
+            <>
+              <p>
+                Sleep · {profile?.data.sleep != null ? profile.data.sleep + ' h' : 'Not recorded'}
+              </p>
+              <p>{profile?.data.recovery || 'Add recovery preferences in your assessment.'}</p>
+              <button onClick={setup}>Edit recovery preferences</button>
+            </>
+          )}
+          {[
+            'Nutrition',
+            'Analytics',
+            'Recommendations',
+            'Activity',
+            'Personal records',
+            'Recovery',
+            'Body',
+          ].includes(view) && (
             <Suspense fallback={<Skeleton />}>
               <Insights
                 key={view}
@@ -674,13 +612,6 @@ function Workspace({ today, records: initial, ai }: Summary) {
                 }}
               />
             </Suspense>
-          )}
-          {view === 'Body' && (
-            <>
-              <h2>Body metrics</h2>
-              <button onClick={() => edit(draft('body', today))}>Add measurement</button>
-              {history('kind=body&start=' + add(today, -364))}
-            </>
           )}
           {view === 'Profile' && (
             <>
@@ -747,22 +678,57 @@ function Workspace({ today, records: initial, ai }: Summary) {
           )}
         </>
       )}
-      <Coach
-        today={today}
-        enabled={ai}
-        consent={profile?.data.ai}
-        send={save}
-        remove={(thread) =>
-          run(() => api(pathFor('chat?thread=' + thread, user?.id), {}, 'DELETE'), '', 'chat')
-        }
-        error={error}
-        busy={busy}
-      />
+      {chat === undefined ? (
+        <aside className="coach">
+          <button
+            className="launcher"
+            aria-label="AI Coach"
+            aria-expanded={false}
+            onClick={() => openChat(true)}
+          >
+            <Bot size={26} />
+          </button>
+        </aside>
+      ) : (
+        <Suspense
+          fallback={
+            <aside className="coach" role="status">
+              Opening coach…
+            </aside>
+          }
+        >
+          <Coach
+            open={chat}
+            setOpen={openChat}
+            today={today}
+            enabled={ai}
+            consent={profile?.data.ai}
+            send={save}
+            remove={(thread) =>
+              run(() => api(pathFor('chat?thread=' + thread, user?.id), {}, 'DELETE'), '', 'chat')
+            }
+            error={error}
+            busy={busy}
+          />
+        </Suspense>
+      )}
       {error && <p role="alert">{error}</p>}
-    </>
+    </Shell>
   )
 }
-function SkillHistory({ render }: { render: () => React.ReactNode }) {
-  const [show, set] = useState(false)
-  return show ? render() : <button onClick={() => set(true)}>Load entries</button>
+function Upcoming({ plans, today }: { plans: Row[]; today: string }) {
+  return (
+    <details>
+      <summary>Upcoming · next 7 days</summary>
+      {Array.from({ length: 7 }, (_, i) => add(today, i + 1)).map((date) => {
+        const names = plans.filter((p) => scheduled(p, date).length).map((p) => p.data.name)
+        return (
+          <div key={date} className="logLine">
+            <time>{date}</time>
+            {names.join(' · ') || 'No session scheduled'}
+          </div>
+        )
+      })}
+    </details>
+  )
 }

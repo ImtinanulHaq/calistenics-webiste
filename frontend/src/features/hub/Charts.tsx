@@ -1,7 +1,15 @@
 import { useState } from 'react'
 import type { Report } from './model'
 
-export function Charts({ report, start, end }: { report: Report; start: string; end: string }) {
+export function Charts({
+  report,
+  start,
+  end,
+}: {
+  report: Pick<Report, 'series'>
+  start: string
+  end: string
+}) {
   const [choice, pick] = useState('')
   const entries = Object.entries(report.series)
   const selected =
@@ -55,7 +63,13 @@ function Plot({
   const points = s.points.map(([d, n]) => [x(d), y(n)].join(',')).join(' ')
   return (
     <>
-      <h3>{name}</h3>
+      <h3>
+        {name}
+        {/^Body · (height|chest|waist)$/.test(name) ? ' (cm)' : name === 'Body · fat' ? ' (%)' : ''}
+      </h3>
+      <small>
+        {start} – {end}
+      </small>
       <div className="hubActions">
         <strong>
           {s.first} → {s.current}
@@ -132,7 +146,7 @@ function Plot({
             cx={x(d)}
             cy={y(n)}
             r={at === i ? 6 : 3}
-            fill={i === at ? 'white' : 'var(--gold)'}
+            fill={i === at ? 'var(--text)' : 'var(--gold)'}
           >
             <title>
               {d} · {n}
@@ -151,8 +165,8 @@ function Plot({
         />
       )}
       <small>
-        Gold markers show logged observations only. Gaps have no entry. Weekly and monthly labels
-        mark the start of each period in this range.
+        Markers show logged observations only. Gaps have no entry. Weekly and monthly labels mark
+        the start of each period in this range.
       </small>
       <details>
         <summary>View data</summary>

@@ -2,12 +2,21 @@ import { useState } from 'react'
 
 const guides = [
   [
+    'Appearance and navigation',
+    'Settings',
+    [
+      'Choose Dark, Light or System and a Gold or Copper accent. Preferences apply to this account on this browser. Restore defaults brings back the original dark and gold appearance.',
+      'Hide optional Overview sections or skip setup. Select a greeting time zone for travel. The schedule uses Pakistan time so existing training dates stay consistent.',
+      'Activity filters saved journal entries. Personal records shows your highest values in the selected range. Use your browser’s Back button to return to the previous section.',
+    ],
+  ],
+  [
     'Getting started',
     'Overview',
     [
       'Open Profile → Edit assessment & goals. Choose a level, equipment and available time. Continue to add a goal with a priority, current ability and target. Save on the last step. Leave unknown measurements blank.',
       'Overview shows active plans, scheduled work, your latest measurements and recent activity. Weekly completion counts finished scheduled sessions. Lifetime hours add recorded durations. A streak counts completed days across recovery days. A personal record is your highest logged value for that variation.',
-      'Start with Programs → Workout → Analytics. For independent practice open Skills. Change sections using the buttons above. Save an open form or cancel to return.',
+      'Start with Programs → Workout → Analytics. For independent practice open Skills. Use the sidebar on desktop or the bottom bar and More on mobile. Save an open form or cancel to return.',
     ],
   ],
   [
@@ -25,7 +34,7 @@ const guides = [
     [
       'Pick a training date up to today. Each scheduled program shows the prescribed work. Start workout to record what happened. Use Update workout to correct that day. For an unscheduled session use Custom workout, name the movement and add exercises as needed.',
       'Enter sets and repetitions per set or a hold in seconds. For example, three sets of five equal 15 reps. Mark Completed, Partial or Skipped for each movement. For an alternative select Replaced and name what you performed. Add total minutes and save.',
-      'Completed and replaced movements count toward completion. All skipped means skipped. Mixed outcomes count as partial once work is logged. A recovery log is separate. A missed date means no workout was linked to that scheduled day.',
+      'Completed and replaced movements count toward completion. All skipped means skipped. Mixed outcomes count as partial once work is logged. Use Rest instead on a scheduled session to record recovery without marking it missed. Rest day adds an independent entry.',
     ],
   ],
   [
@@ -41,7 +50,7 @@ const guides = [
     'Reading your progress',
     'Analytics',
     [
-      'Choose a preset or set From and Through for up to a year. The calendar opens that date in Workout. The ring counts logged outcomes. Bars compare sessions or interval totals. The line connects measurements. Shaded intake charts show estimates. Missing days do not imply zero.',
+      'Choose a preset or open More dates to set From and Through for up to a year. The calendar opens that date in Workout. The ring counts logged outcomes. Bars compare sessions or interval totals. The line connects measurements. Shaded intake charts show estimates. Missing days do not imply zero.',
       'Select Performance metric, move the slider or inspect View data. Compare reps at similar load and technique. Added kg × reps only measures added resistance. Compare holds within a single variation. Body charts show logged measurements, with weight in kg, lengths in cm and body fat in percent.',
       'Program comparison counts linked sessions in range. Completion divides finished scheduled sessions by scheduled sessions. Duration shows the full calendar span. Body and skill changes can overlap plans. Changes compare first and last observations. Peak means highest recorded value.',
     ],

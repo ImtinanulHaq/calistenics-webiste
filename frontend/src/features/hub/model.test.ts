@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { duration, monthStart, template, scheduled, draft } from './model'
+import { duration, monthStart, template, scheduled, draft, workoutState } from './model'
 test('program ranges are inclusive and handle leap years', () => {
   expect(duration('2028-01-31', '1m')).toBe('2028-02-29')
   expect(duration('2028-02-01', '15d')).toBe('2028-02-15')
@@ -33,4 +33,16 @@ test('all weekdays recur across a year boundary', () => {
   })
   for (let i = 1; i <= 7; i++) expect(scheduled(plan, '2027-01-0' + i)[0].weekday).toBe((i + 3) % 7)
   expect(scheduled(plan, '2027-01-11')).toEqual([])
+})
+
+test('workout cards distinguish recovery, substitutions and unfinished logs', () => {
+  const log = (...states: string[]) =>
+    workoutState(
+      draft('workout', '2026-12-30', { exercises: states.map((status) => ({ status })) }),
+    )
+  expect(log('Completed', 'Replaced')).toBe('Completed')
+  expect(log('Completed', 'Pending')).toBe('Partial')
+  expect(log('Pending')).toBe('Pending')
+  expect(log('Skipped')).toBe('Skipped')
+  expect(workoutState(draft('workout', '2026-12-30', { rest: true }))).toBe('Recovery')
 })
