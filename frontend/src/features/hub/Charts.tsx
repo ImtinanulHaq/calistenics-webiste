@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Report } from './model'
 
 export function Charts({
@@ -52,20 +52,59 @@ function Plot({
   const length = s.points.length
   const at = Math.min(index, length - 1)
   const [date, value] = s.points.at(at)!
+  const plot = useRef<SVGSVGElement>(null)
+  const [width, resize] = useState(480)
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) resize(entry.contentRect.width)
+    })
+    observer.observe(plot.current!)
+    return () => observer.disconnect()
+  }, [])
+  const previous = at > 0 ? s.points.at(at - 1) : undefined
+  const delta = previous ? Number((value - previous[1]).toFixed(3)) : null
+  const unit = /^Body · (height|chest|waist)$/.test(name)
+    ? ' (cm)'
+    : name === 'Body · fat'
+      ? ' (%)'
+      : ''
   const max = s.best || 1
+  const span = Date.parse(end) - Date.parse(start)
   const x = (date: string) =>
-    start === end
-      ? 300
-      : 48 + (521 * (Date.parse(date) - Date.parse(start))) / (Date.parse(end) - Date.parse(start))
-  const y = (n: number) => 177 - (151 * n) / max
+    span ? 12 + ((width - 24) * (Date.parse(date) - Date.parse(start))) / span : width / 2
+  const y = (n: number) => 188 - (172 * n) / max
+  const coords = s.points.map(([d, n]) => [x(d), y(n)])
+  const spacing = coords.reduce((gap, [px], i) => {
+    const last = coords.at(i - 1)
+    return i && last && last[0] < px ? Math.min(gap, px - last[0]) : gap
+  }, 32)
+  const barWidth = Math.min(20, spacing * 0.72)
+  function inspect(e: PointerEvent<SVGSVGElement>) {
+    const box = e.currentTarget.getBoundingClientRect()
+    const px = ((e.clientX - box.left) * width) / box.width
+    const py = ((e.clientY - box.top) * 204) / box.height
+    let nearest = 0,
+      distance = Infinity,
+      vertical = Infinity
+    coords.forEach(([cx, cy], i) => {
+      const dx = Math.abs(cx - px),
+        dy = Math.abs(cy - py)
+      if (dx < distance || (dx === distance && dy < vertical)) {
+        nearest = i
+        distance = dx
+        vertical = dy
+      }
+    })
+    focus(nearest)
+  }
   const bars = /^(Weekly|Monthly|Daily)/.test(name)
   const area = name.startsWith('Intake')
-  const points = s.points.map(([d, n]) => [x(d), y(n)].join(',')).join(' ')
+  const points = coords.map((pair) => pair.join(',')).join(' ')
   return (
     <>
       <h3>
         {name}
-        {/^Body · (height|chest|waist)$/.test(name) ? ' (cm)' : name === 'Body · fat' ? ' (%)' : ''}
+        {unit}
       </h3>
       <small>
         {start} – {end}
@@ -78,86 +117,98 @@ function Plot({
         {length > 1 && <span>Previous {s.points.at(-2)?.[1]}</span>}
         {s.change != null && length > 1 && <span>Change {s.change}%</span>}
       </div>
-      <output aria-live="polite">
-        {date} · {value} · {name}
+      <output aria-live="polite" className="plotReading">
+        <span>
+          {name}
+          {unit}
+        </span>
+        <b>
+          {date} · {value}
+        </b>
+        <span>
+          {previous ? (
+            <>
+              Prior {previous[1]} · Δ {delta! > 0 ? '+' : ''}
+              {delta}
+            </>
+          ) : (
+            'First observation'
+          )}
+        </span>
       </output>
-      <svg
-        viewBox="0 0 600 214"
-        role="img"
-        aria-label={name + ' from ' + start + ' to ' + end}
-        onPointerMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect(),
-            pos = ((e.clientX - box.left) * 600) / box.width
-          let nearest = 0,
-            distance = Infinity
-          s.points.forEach(([date], i) => {
-            const d = Math.abs(x(date) - pos)
-            if (d < distance) {
-              nearest = i
-              distance = d
-            }
-          })
-          focus(nearest)
-        }}
-      >
-        {[0, 0.5, 1].map((f) => (
-          <g key={f}>
-            <line x1="48" x2="570" y1={y(max * f)} y2={y(max * f)} stroke="var(--line)" />
-            <text x="42" y={y(max * f) + 5} textAnchor="end">
-              {Number((max * f).toFixed(2))}
-            </text>
-          </g>
-        ))}
-        <text x="48" y="204">
-          {start}
-        </text>
-        <text x="570" textAnchor="end" y="204">
-          {end}
-        </text>
-        {area && length > 1 && (
-          <polygon
-            points={[x(s.points[0][0]) + ',177', points, x(s.points.at(-1)![0]) + ',177'].join(' ')}
-            fill="var(--gold)"
-            opacity=".14"
-          />
-        )}
-        {bars ? (
-          s.points.map(([d, n], i) => (
-            <rect
-              key={i}
-              x={x(d) - Math.min(9, 200 / length)}
-              width={Math.min(18, 400 / length)}
-              height={177 - y(n)}
-              y={y(n)}
+      <div className="plotFrame">
+        <div className="plotScale" aria-hidden="true">
+          {[max, max / 2, 0].map((n) => (
+            <span key={n}>{Number(n.toPrecision(5))}</span>
+          ))}
+        </div>
+        <svg
+          ref={plot}
+          viewBox={'0 0 ' + width + ' 204'}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={name + unit + ' from ' + start + ' to ' + end}
+          onPointerMove={inspect}
+          onPointerDown={inspect}
+        >
+          {[16, 102, 188].map((py) => (
+            <line key={py} x1={0} x2={width} y1={py} y2={py} stroke="var(--line)" />
+          ))}
+          {area && length > 1 && (
+            <polygon
+              points={x(s.points[0][0]) + ',188 ' + points + ' ' + x(s.points.at(-1)![0]) + ',188'}
               fill="var(--gold)"
-              opacity=".65"
-            >
-              <title>
-                {d} · {n} · {name}
-              </title>
-            </rect>
-          ))
-        ) : (
-          <polyline points={points} stroke="var(--gold)" strokeWidth="2.5" fill="none" />
-        )}
-        {s.points.map(([d, n], i) => (
+              opacity=".14"
+            />
+          )}
+          {bars ? (
+            coords.map(([cx, cy], i) => (
+              <rect
+                key={i}
+                x={cx - barWidth / 2}
+                width={barWidth}
+                y={cy}
+                height={188 - cy}
+                rx={Math.min(3, barWidth / 3)}
+                fill="var(--gold)"
+                opacity={i === at ? 1 : 0.64}
+              />
+            ))
+          ) : (
+            <polyline points={points} stroke="var(--gold)" strokeWidth="2.5" fill="none" />
+          )}
+          {spacing >= 8 &&
+            coords.map(([cx, cy], i) => (
+              <circle key={i} cx={cx} cy={cy} r="3" fill="var(--gold)" />
+            ))}
+          <line
+            x1={x(date)}
+            x2={x(date)}
+            y1="8"
+            y2="192"
+            stroke="var(--text)"
+            strokeDasharray="3 4"
+            opacity=".55"
+          />
           <circle
-            key={i}
-            cx={x(d)}
-            cy={y(n)}
-            r={at === i ? 6 : 3}
-            fill={i === at ? 'var(--text)' : 'var(--gold)'}
-          >
-            <title>
-              {d} · {n}
-            </title>
-          </circle>
-        ))}
-      </svg>
+            cx={x(date)}
+            cy={y(value)}
+            r="5"
+            fill="var(--text)"
+            stroke="var(--panel)"
+            strokeWidth="2"
+          />
+        </svg>
+        <div className="plotDates">
+          <time>{start}</time>
+          {start !== end && <time>{end}</time>}
+        </div>
+      </div>
       {length > 1 && (
         <input
           type="range"
           aria-label="Inspect observation"
+          aria-valuetext={date + ' · ' + value + ' · ' + name + unit}
           min={0}
           max={length - 1}
           value={at}

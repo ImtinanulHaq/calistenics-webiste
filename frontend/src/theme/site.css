@@ -536,7 +536,7 @@ summary {
   font-weight: 600;
   font-size: 18px;
 }
-details[open] svg {
+details[open] > summary > svg.lucide-plus {
   transform: rotate(45deg);
 }
 .ladder {

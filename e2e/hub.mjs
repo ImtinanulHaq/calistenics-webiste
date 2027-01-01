@@ -41,6 +41,42 @@ try {
       if (!(await button(name).first().isVisible())) await click("More");
       await click(name);
     };
+    async function checkPlot(chart) {
+      const svg = chart.locator("svg");
+      await svg.scrollIntoViewIfNeeded();
+      await expect(svg).toHaveCSS("transform", "none");
+      await expect
+        .poll(() =>
+          svg.evaluate((el) => {
+            const card = el.closest(".chart");
+            const plot = el.getBoundingClientRect();
+            const bounds = card.getBoundingClientRect();
+            const above = card.querySelector("output").getBoundingClientRect();
+            const below = card
+              .querySelector(".plotDates")
+              .getBoundingClientRect();
+            return (
+              plot.width > 0 &&
+              plot.left >= bounds.left &&
+              plot.right <= bounds.right &&
+              above.bottom <= plot.top &&
+              plot.bottom <= below.top &&
+              Math.abs(plot.width - el.viewBox.baseVal.width) < 1
+            );
+          }),
+        )
+        .toBe(true);
+      const slider = chart.getByRole("slider");
+      const width = (await svg.boundingBox()).width;
+      await svg.hover({ position: { x: 1, y: 70 } });
+      await expect(slider).toHaveValue("0");
+      await expect(chart.locator("output")).toContainText("First observation");
+      await svg.hover({ position: { x: width - 2, y: 70 } });
+      await expect(slider).toHaveValue(await slider.getAttribute("max"));
+      await expect(chart.locator("output")).toContainText("Prior");
+      await slider.press("Home");
+      await expect(chart.locator("output")).toContainText("First observation");
+    }
     const level = index ? "Advanced" : "Intermediate";
     try {
       await page.goto("/performance-hub/sign-in/");
@@ -117,6 +153,9 @@ try {
       await expect(page.locator(".rank").first()).toContainText("sessions");
       await summary("Workout consistency");
       await expect(page.locator(".heat button")).toHaveCount(365);
+      await checkPlot(
+        page.locator(".chart").filter({ hasText: "Weekly · sessions" }).first(),
+      );
       await summary("Skill progress and comparison");
       await page.getByLabel("Tracked skill").selectOption({ label: "Planche" });
       await page
@@ -137,11 +176,20 @@ try {
             .first(),
         ).toBeVisible();
       }
+      for (const metric of ["best hold", "best reps"]) {
+        await checkPlot(
+          page
+            .locator(".chart")
+            .filter({ has: page.locator("output").filter({ hasText: metric }) })
+            .first(),
+        );
+      }
       await check();
       await click("90d");
       await expect(page.locator(".heat button")).toHaveCount(90);
       await nav("Body");
       await expect(page.locator(".chart output").first()).toBeVisible();
+      await checkPlot(page.locator(".chart").first());
       await nav("Nutrition");
       await click("30d");
       await expect(page.locator(".hub")).toContainText("Breakfast");

@@ -779,3 +779,51 @@
   top: 0;
   background: var(--panel);
 }
+.workspace .hub .chart .plotReading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  margin-block: 1rem 0.5rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--tint);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.plotReading span {
+  color: var(--text);
+  font-weight: 400;
+}
+.plotReading span:first-child {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.plotFrame {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 0.5rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.plotScale,
+.plotDates {
+  display: flex;
+  justify-content: space-between;
+}
+.plotScale {
+  flex-direction: column;
+  text-align: right;
+  padding-block: 8px;
+  line-height: 16px;
+}
+.plotDates {
+  grid-column: 1/-1;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.plotDates time:only-child {
+  margin: auto;
+}
