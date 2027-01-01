@@ -67,6 +67,18 @@ with tempfile.TemporaryDirectory() as tmp:
         call_command("seed")
     if "--catalogue" in sys.argv:
         call_command("populate_cali_crew", "--update")
+    if "--hub" in sys.argv:
+        from hub_fixture import run
+
+        with make_server(
+            "127.0.0.1", 0, get_wsgi_application(), server_class=Server, handler_class=Quiet
+        ) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                run(server, tmp)
+            finally:
+                server.shutdown()
+        sys.exit(0)
     owner = User.objects.create(email="owner@example.test", name="Test", role="owner")
     c = Client()
     c.force_login(owner)

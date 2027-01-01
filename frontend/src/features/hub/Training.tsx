@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Photo } from '../../components/Common'
 import { api, useSite } from '../../services/api'
 import type { Item } from '../../types'
-import { days, add, draft, useHub, type Row, type Report } from './model'
+import { days, add, draft, resting, scheduled, useHub, type Row, type Report } from './model'
+import { RestSchedule } from './RestSchedule'
 import { SkillWeek } from './SkillWeek'
 import { useSection } from './Shell'
 
@@ -18,7 +19,17 @@ type Props = {
 }
 type Practice = Pick<Report, 'weeklySkills' | 'practices'>
 type PlanStats = Record<string, { due: number; done: number; next?: string }>
-function Plan({ row: p, stats, detail }: { row: Row; stats?: PlanStats[string]; detail: boolean }) {
+function Plan({
+  row: p,
+  stats,
+  detail,
+  today,
+}: {
+  today: string
+  row: Row
+  stats?: PlanStats[string]
+  detail: boolean
+}) {
   const d = p.data
   const duration = 1 + (Date.parse(d.end!) - Date.parse(p.day)) / 86400000
   const n = new Set(d.schedule?.map((x) => Number(x.weekday))).size
@@ -33,7 +44,7 @@ function Plan({ row: p, stats, detail }: { row: Row; stats?: PlanStats[string]; 
         {p.day} – {d.end} · {duration} days
       </p>
       <p>
-        {n} training days · {7 - n} rest days per week
+        Weekly template · {n} training days · {7 - n} rest days
       </p>
       {stats && (
         <>
@@ -49,7 +60,25 @@ function Plan({ row: p, stats, detail }: { row: Row; stats?: PlanStats[string]; 
       {detail && (
         <>
           <p>{d.description}</p>
+          {d.rests?.length && d.end! >= today ? (
+            <>
+              <h3>Next seven days</h3>
+              {Array.from({ length: 7 }, (_, i) => add(today > p.day ? today : p.day, i))
+                .filter((day) => day <= d.end!)
+                .map((day) => (
+                  <p key={day}>
+                    {day} ·{' '}
+                    {resting(p, day)
+                      ? 'Scheduled rest'
+                      : scheduled(p, day)
+                          .map((x) => x.name)
+                          .join(', ') || 'No session'}
+                  </p>
+                ))}
+            </>
+          ) : null}
           <h3>Recurring schedule</h3>
+          <p>The rest schedule below takes priority over this weekly template.</p>
           {days.map((day, i) => {
             const moves = d.schedule?.filter((x) => x.weekday === i) || []
             return (
@@ -179,6 +208,15 @@ function Guide({ item }: { item: Item }) {
       <span className="overline">{item.category}</span>
       <h2>{item.title}</h2>
       <p>{item.body}</p>
+      {item.details && <p>{item.details}</p>}
+      {item.steps && (
+        <details>
+          <summary>{item.kind === 'skills' ? 'Progression steps' : 'Weekly schedule'}</summary>
+          {item.steps.split('\n').map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+        </details>
+      )}
       <details>
         <summary>Technique, requirements & instructions</summary>
         {isLoading ? (
@@ -290,7 +328,7 @@ export default function Training({ today, rows, edit, start, history, limited }:
       {(recent.error || stats.error) && (
         <p role="alert">{recent.error?.message || stats.error?.message}</p>
       )}
-      <div className="hubGrid">
+      <div className={id ? 'hubGrid' : 'hubGrid myTiles'}>
         {rows.filter(show).map((r) => (
           <article key={r.id}>
             {skills ? (
@@ -329,7 +367,7 @@ export default function Training({ today, rows, edit, start, history, limited }:
               </>
             ) : (
               <>
-                <Plan row={r} detail={!!id} stats={stats.data?.[r.id]} />
+                <Plan row={r} today={today} detail={!!id} stats={stats.data?.[r.id]} />
                 <div className="hubActions">
                   <button onClick={() => edit(r)}>Edit, extend or pause</button>
                   <button
@@ -365,6 +403,7 @@ export default function Training({ today, rows, edit, start, history, limited }:
               <button onClick={() => visit(view, r.id)}>View details →</button>
             ) : (
               <>
+                <RestSchedule row={r} today={today} />
                 <h3>History · past year</h3>
                 {history('start=' + add(today, -364) + '&parent=' + r.id)}
               </>
@@ -406,14 +445,16 @@ export default function Training({ today, rows, edit, start, history, limited }:
             )}
           </div>
           {!choices.length && <p>No matching guides. Try a different search or level.</p>}
-          <div className="hubGrid">
+          <div className="hubGrid catalogTiles">
             {choices.map((x) => {
               const tracked = match(x)
               return (
                 <article key={x.id} className="libraryTile">
-                  {x.image_data && <Photo asset={x.image_data} thumbnail />}
+                  <div className="tileMedia">
+                    <Photo asset={x.image_data} thumbnail fallback={x.kind} />
+                  </div>
                   <span className="overline">{x.category}</span>
-                  <h3>{x.title}</h3>
+                  <h3 title={x.title}>{x.title}</h3>
                   <p>{x.body}</p>
                   <div className="hubActions">
                     <button onClick={() => visit(view, x.slug)}>

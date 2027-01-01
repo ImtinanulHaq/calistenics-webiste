@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -128,7 +128,11 @@ export function Shell({
     ))
   }
   return (
-    <div className="athleteLayout" data-slim={prefs.compact}>
+    <div
+      className="athleteLayout"
+      data-slim={prefs.compact}
+      style={{ '--rail': prefs.width + 'px' } as CSSProperties}
+    >
       <aside className="trainingRail">
         <a href="/" title="The Cali Crew" aria-label="The Cali Crew">
           <Activity aria-hidden />
@@ -144,6 +148,52 @@ export function Shell({
           <span>Collapse sidebar</span>
         </button>
       </aside>
+      {!prefs.compact && (
+        <div
+          role="separator"
+          aria-label="Sidebar width"
+          aria-orientation="vertical"
+          tabIndex={0}
+          className="railGrip"
+          aria-valuemin={210}
+          aria-valuemax={336}
+          aria-valuenow={prefs.width}
+          onKeyDown={(e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+            e.preventDefault()
+            change({
+              width:
+                e.key === 'Home'
+                  ? 210
+                  : e.key === 'End'
+                    ? 336
+                    : Math.min(
+                        336,
+                        Math.max(210, prefs.width + (e.key === 'ArrowRight' ? 10 : -10)),
+                      ),
+            })
+          }}
+          onDoubleClick={() => change({ width: 240 })}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return
+            e.preventDefault()
+            const el = e.currentTarget,
+              layout = el.parentElement!
+            const left = layout.getBoundingClientRect().left
+            let width = prefs.width
+            el.setPointerCapture(e.pointerId)
+            el.onpointermove = (event) => {
+              width = Math.max(210, Math.min(336, Math.round(event.clientX - left)))
+              layout.style.setProperty('--rail', width + 'px')
+            }
+            el.onlostpointercapture = () => {
+              el.onpointermove = null
+              el.onlostpointercapture = null
+              change({ width })
+            }
+          }}
+        />
+      )}
       <div className="trainingMain">
         <div className="trainingBar">
           <div>

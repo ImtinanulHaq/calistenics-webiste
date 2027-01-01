@@ -1,5 +1,6 @@
 import calendar
 import json
+from contextvars import ContextVar
 from datetime import date, timedelta
 
 from django.db import transaction
@@ -10,10 +11,12 @@ from rest_framework.exceptions import ValidationError
 from apps.accounts.models import User
 from apps.core.models import live
 
+from .calendar import resting
 from .models import Record
 from .schema import Envelope, schemas
 
 DAY = timedelta(days=1)
+training_zone = ContextVar("training_zone", default="Asia/Karachi")
 
 
 def today():
@@ -21,7 +24,7 @@ def today():
 
     from django.utils.timezone import now
 
-    return now().astimezone(ZoneInfo("Asia/Karachi")).date()
+    return now().astimezone(ZoneInfo(training_zone.get())).date()
 
 
 def end_date(start, months):
@@ -79,6 +82,8 @@ def check(raw):
 
 @transaction.atomic
 def save(user, item):
+    if item["kind"] in ("plan", "workout", "skill"):
+        User.objects.select_for_update().get(pk=user.pk)
     rows = Record.objects.filter(owner=user)
     row = rows.select_for_update().filter(pk=item["id"]).first()
     k = item["kind"]
@@ -120,10 +125,10 @@ def save(user, item):
         raise ValidationError("Workout dates cannot be moved.")
     if k == "workout" and not parent and not d["rest"]:
         d["custom"] = True
+    if row and k in ("skill", "plan") and "rests" in row.data:
+        d["rests"] = row.data["rests"]
     if k == "skill":
         if not row or row.data["name"].casefold() != d["name"].casefold():
-            # Serialize creation and renaming even when two devices submit at once.
-            User.objects.select_for_update().get(pk=user.pk)
             duplicate = Q(data__name__iexact=d["name"])
             if source and not row:
                 duplicate |= Q(source_id=source)
@@ -151,7 +156,7 @@ def save(user, item):
                     for x in (old or linked).data["schedule"]
                     if x["weekday"] == day.weekday()
                 ]
-                if between(day, linked)
+                if between(day, linked) and not resting(linked.data, day)
                 else []
             )
     if k == "plan":

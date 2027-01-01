@@ -8,7 +8,7 @@ REDIRECT = (
 )
 
 DIRECT = re.compile(
-    r"\b(?:train(?:ing)?|workouts?|exercise\w*|planche|levers?|calisthenics|handstand\w*|gym|strength|cardio|running|HSPU|L-sit|V-sit|squat\w*|dips?|push|pull|muscle\w*|reps?|holds?|diet|protein|nutrition|calories?|carbs?|meals?|weight|water|hydration|fitness|progress|mobility|skills?|profile|workout|wazan|kasrat|ghiza|khana)\b",
+    r"\b(?:train(?:ed|ing)?|consistent|program|workouts?|exercise\w*|planche|levers?|calisthenics|handstand\w*|gym|strength|cardio|running|HSPU|L-sit|V-sit|squat\w*|dips?|push|pull|muscle\w*|reps?|holds?|diet|protein|nutrition|calories?|carbs?|meals?|weight|water|hydration|fitness|progress|mobility|skills?|profile|workout|wazan|kasrat|ghiza|khana)\b",
     re.I,
 )
 OFF_TOPIC = re.compile(

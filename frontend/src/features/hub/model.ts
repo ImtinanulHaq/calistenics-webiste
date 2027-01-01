@@ -3,6 +3,7 @@ import { api, useSite } from '../../services/api'
 export type Values = Record<string, string | number | boolean>
 export type Data = {
   time?: string
+  rests?: { start: string; end?: string; weekday?: number; rest: boolean }[]
   changes?: string[][]
   goal?: string
   description?: string
@@ -50,8 +51,17 @@ export type Row = {
   source?: string
   data: Data
 }
-export type Summary = { records: Row[]; today: string; ai: boolean }
+export type Summary = { zone: string; records: Row[]; today: string; ai: boolean }
 export type Report = {
+  comparison: Record<string, number>
+  frequency: {
+    name: string
+    key: string
+    sessions: number
+    sets?: number
+    reps?: number
+    volume?: number
+  }[]
   goals: Values[]
   programs: {
     id: string
@@ -132,8 +142,21 @@ export function duration(day: string, period: string) {
   last.setUTCDate(d.getUTCDate())
   return add(iso(last), -1)
 }
+export function resting(row: Row, day: string) {
+  const rules = row.data.rests || []
+  for (let i = rules.length - 1; i >= 0; i--) {
+    const rule = rules.at(i)!
+    if (
+      day >= rule.start &&
+      (rule.end ? day <= rule.end : rule.weekday === (new Date(day).getUTCDay() + 6) % 7)
+    )
+      return rule.rest
+  }
+  return false
+}
 export function scheduled(plan: Row, day: string) {
   if (
+    resting(plan, day) ||
     day < plan.day ||
     day > (plan.data.end || '') ||
     plan.data.breaks?.some(([a, b]) => day >= a && (!b || day < b))
@@ -168,7 +191,7 @@ export function workoutState(row: Row) {
   const entries = row.data.exercises || []
   if (!entries.length) return 'No exercises'
   if (entries.every((e) => e.status === 'Completed' || e.status === 'Replaced')) return 'Completed'
-  if (entries.every((e) => e.status === 'Pending')) return 'Pending'
   if (entries.every((e) => e.status === 'Skipped')) return 'Skipped'
+  if (entries.every((e) => e.status === 'Skipped' || e.status === 'Pending')) return 'Pending'
   return 'Partial'
 }

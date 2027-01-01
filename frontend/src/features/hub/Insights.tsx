@@ -1,7 +1,8 @@
+import { Advanced } from './Advanced'
 import { Breakdown, Nutrition } from './Breakdown'
 import { Charts } from './Charts'
 import { useState } from 'react'
-import { monthStart, add, useHub, type Report } from './model'
+import { monthStart, add, useHub, type Report, type Row } from './model'
 export function Stats({ counts }: { counts: Report['counts'] }) {
   return (
     <div className="numbers">
@@ -59,11 +60,13 @@ function Bests({ report }: { report: Pick<Report, 'series'> }) {
   )
 }
 export function Insights({
+  tracks,
   today,
   view,
   open,
   history,
 }: {
+  tracks: Row[]
   today: string
   view: string
   open: (day: string) => void
@@ -148,6 +151,16 @@ export function Insights({
         </details>
         {training && <button onClick={() => window.print()}>Print / Save PDF</button>}
       </div>
+      {training && valid && (
+        <>
+          <h2>Training report</h2>
+          <p>
+            {start} — {end} · Streak counts completed days, allowing recovery days. Plan completion
+            counts fully completed scheduled sessions.
+          </p>
+          <Advanced {...{ start, end, tracks, open }} r={r && 'calendar' in r ? r : undefined} />
+        </>
+      )}
       {!valid ? (
         <p role="alert">Choose a valid date range of up to a year ending today or earlier.</p>
       ) : view === 'Activity' ? (
@@ -194,11 +207,6 @@ export function Insights({
           {nutrition && 'meals' in r && <Nutrition report={r} start={start} end={end} />}
           {training && 'calendar' in r && (
             <>
-              <h2>Training report</h2>
-              <p>
-                {start} — {end} · Streak counts completed days, allowing recovery days. Plan
-                completion counts fully completed scheduled sessions.
-              </p>
               <label>
                 Analysis category
                 <select value={category} onChange={(e) => select(e.target.value)}>
@@ -219,22 +227,6 @@ export function Insights({
                   {g.name} · {g.current} → {g.target} {g.deadline}
                 </p>
               ))}
-              <h3>Training calendar</h3>
-              <div className="calendar">
-                {Array.from(
-                  { length: 1 + (Date.parse(end) - Date.parse(start)) / 86400000 },
-                  (_, i) => {
-                    const day = add(start, i),
-                      labels = Reflect.get(r.calendar, day)
-                    return (
-                      <button key={day} data-logged={!!labels} onClick={() => open(day)}>
-                        {day.slice(5)}
-                        <small>{labels?.join(' · ') || '—'}</small>
-                      </button>
-                    )
-                  },
-                )}
-              </div>
               {r.milestones.length > 0 && <h3>Milestones</h3>}
               {r.milestones.map((x, i) => (
                 <p key={i}>{x.join(' · ')}</p>
@@ -245,7 +237,7 @@ export function Insights({
               </details>
             </>
           )}
-          {(training || view === 'Recommendations') && 'advice' in r && (
+          {view === 'Recommendations' && 'advice' in r && (
             <>
               <h3>Recommendations</h3>
               <p>

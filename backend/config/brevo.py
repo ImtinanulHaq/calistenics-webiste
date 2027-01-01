@@ -6,6 +6,10 @@ from django.core.mail.backends.base import BaseEmailBackend
 from django.utils.timezone import now
 
 
+class RateLimited(RuntimeError):
+    """Brevo explicitly refused delivery. No message was accepted."""
+
+
 class Backend(BaseEmailBackend):
     def send_messages(self, email_messages):
         from apps.accounts.security import counter
@@ -43,6 +47,8 @@ class Backend(BaseEmailBackend):
                     if attempt:
                         raise
                     continue
+                if response.status_code == 429:
+                    raise RateLimited("Brevo rejected email (HTTP 429).")
                 if response.status_code != 201:
                     raise RuntimeError(
                         f"Brevo rejected email (HTTP {response.status_code})."

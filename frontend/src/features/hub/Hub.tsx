@@ -9,6 +9,7 @@ import {
   draft,
   pathFor,
   scheduled,
+  resting,
   template,
   useHub,
   type Row,
@@ -91,6 +92,7 @@ function Journal() {
   )
 }
 function Workspace({
+  zone,
   today,
   records: initial,
   ai,
@@ -99,7 +101,7 @@ function Workspace({
   const { items, user } = useSite()
   const cache = useQueryClient()
   const { view, visit } = useSection()
-  const [chosen, date] = useState(today),
+  const [chosen, date] = useState<string>(),
     [entry, editor] = useState<Row>()
   const [chat, openChat] = useState<boolean>()
   const lock = useRef(false)
@@ -110,7 +112,7 @@ function Workspace({
   const overview = view === 'Overview',
     work = view === 'Workout',
     skills = view === 'Skills'
-  const day = overview ? today : chosen
+  const day = overview || !chosen || chosen > today ? today : chosen
   const needPlans =
     (view === 'Programs' || (work && day < today)) &&
     initial.some((r) => r.kind === 'plan' && !r.data.schedule)
@@ -323,7 +325,10 @@ function Workspace({
             const prior = splits.data?.[p.id]
             const moves = scheduled(prior ? { ...p, data: { ...p.data, schedule: prior } } : p, day)
             const logged = daily.data.find((x) => x.parent === p.id)
-            if (!moves.length && !logged) return null
+            if (!moves.length && !logged)
+              return resting(p, day) && day <= p.data.end! ? (
+                <p key={p.id}>{p.data.name} · Scheduled rest</p>
+              ) : null
             const exercises: import('./model').Values[] = moves.map(
               ({ sets, reps, seconds, kg, rest, ...e }) => ({
                 ...e,
@@ -540,6 +545,7 @@ function Workspace({
           <p role="status">{message}</p>
           {overview && (
             <Dashboard
+              zone={zone}
               stats={stats}
               records={records}
               today={today}
@@ -602,6 +608,7 @@ function Workspace({
           ].includes(view) && (
             <Suspense fallback={<Skeleton />}>
               <Insights
+                tracks={tracks}
                 key={view}
                 view={view}
                 history={history}
@@ -721,7 +728,13 @@ function Upcoming({ plans, today }: { plans: Row[]; today: string }) {
     <details>
       <summary>Upcoming · next 7 days</summary>
       {Array.from({ length: 7 }, (_, i) => add(today, i + 1)).map((date) => {
-        const names = plans.filter((p) => scheduled(p, date).length).map((p) => p.data.name)
+        const names = plans.flatMap((p) =>
+          scheduled(p, date).length
+            ? [p.data.name]
+            : resting(p, date) && date <= p.data.end!
+              ? [p.data.name + ' · Rest']
+              : [],
+        )
         return (
           <div key={date} className="logLine">
             <time>{date}</time>

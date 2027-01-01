@@ -38,7 +38,7 @@ Do not copy the Compose database passwords, Redis or SMTP configuration into Ren
 
 ## Privacy and data
 
-The existing hub_record table stores member journals. A record belongs to one account. Plans and skills can point to published CMS entries. Daily workouts and practices reference private parent records. Saves use a UUID and version for retries and conflicting edits. Dates use Pakistan time. Plans repeat weekly. Log actual work separately from prescribed targets. Completed replacements count toward completion. Pending and skipped exercises add no volume. A practice edit keeps a revision. Deleting that practice removes its revisions. Peak measurements in Analytics apply to the selected period. Body changes alone do not indicate improvement. Food totals are self-reported estimates.
+The existing hub_record table stores member journals. A record belongs to one account. Plans and skills can point to published CMS entries. Daily workouts and practices reference private parent records. Saves use a UUID and version for retries and conflicting edits. Dates default to Pakistan time until the member saves a training time zone. Plans repeat weekly. Log actual work separately from prescribed targets. Completed replacements count toward completion. Pending and skipped exercises add no volume. A practice edit keeps a revision. Deleting that practice removes its revisions. Peak measurements in Analytics apply to the selected period. Body changes alone do not indicate improvement. Food totals are self-reported estimates.
 
 Profile offers private JSON download, optional photo and password-confirmed erasure of all Hub entries including chat. Photo thumbnails are re-encoded as 144 px WebP and stored only in the private profile. Backups may retain previous data until retired. Do not share exports. Analytics supports browser Print → Save as PDF.
 
@@ -69,7 +69,7 @@ The editable food estimates in frontend/src/features/hub/foods.json use the [USD
 
 After verification, the desktop rail groups training, performance, wellness and account pages. On screens up to 900 CSS pixels wide, use the bottom bar for Overview, Workout, Skills and Analytics. **More** opens the remaining sections. The section and open program or skill use URL fragments so browser history works without exposing journal contents to the public router. An identifier in a fragment grants no access. Each API request still requires a verified member session.
 
-- **Settings** controls Dark, Light or System, Gold or Copper, greeting time zone and optional Overview sections. Appearance choices are stored per member in this browser. They do not sync between devices. Restore defaults returns to dark and gold. Journal entries, OTPs and conversations are excluded from this preference store. The greeting can use local time while schedules and reporting periods continue to use Pakistan time.
+- **Settings** controls Dark, Light or System, Gold or Copper, greeting time zone and optional Overview sections. Appearance choices are stored per member in this browser. They do not sync between devices. Restore defaults returns to dark and gold. Journal entries, OTPs and conversations are excluded from this preference store. The greeting can use a separate local time zone. Schedules and reports use the account’s saved training time zone.
 - **Overview** prioritizes the scheduled workout and weekly completion. Setup shows the first unfinished step and can be skipped. A missing duration or measurement displays a dash. Weekly workout counts include completed custom sessions. Scheduled completion only counts completed sessions linked to the program.
 - **Programs** shows recurring schedules, pauses, dates and progress through today. View details to review exercises and recent linked history. A duplicate starts a new draft. A scheduled session can be marked **Rest instead** and reopened with **Resume planned workout**. This records recovery against that session without crediting a completed workout or counting a missed one. An independent rest log leaves the scheduled session unchanged. Save pending work to resume it later. Unsaved drafts are held in memory.
 - **Skills** provides guide search, filters, progression steps, stage changes and best holds or repetitions for the last 30 days. A review prompt requires two distinct controlled days at the current stage among the last three practices in that window, a controlled latest session at that stage, no discomfort among those practices and no reported limitations. Members decide when to update a progression. This rule describes the training log and cannot assess physical readiness.
@@ -81,7 +81,7 @@ The former horizontal tab row competed with the workout and put secondary action
 
 The authenticated `plan-progress/` action under `/api/v1/hub/` uses the same calendar rules as analytics. The calculation reads all member plans and linked workout logs in two queries when plans exist. The `report/` action accepts `section=body`, `records`, `nutrition`, `recommendations` or `recovery` in addition to the existing skills view. Omitting the section preserves the full report. Body trends need one measurement query. Other focused responses still share the report calculations. Query counts exclude session and permission checks.
 
-In a 30-day window on one synthetic journal, the full report was 5,866 bytes of decoded JSON. The same range returned 111 bytes for body measurements, 490 for records, 1,242 for nutrition, 620 for recommendations and 55 for recovery. Payloads vary with the journal. All six responses were private and marked no-store.
+Before the reminder and calendar update, in a 30-day window on one synthetic journal, the full report was 5,866 bytes of decoded JSON. The same range returned 111 bytes for body measurements, 490 for records, 1,242 for nutrition, 620 for recommendations and 55 for recovery. Payloads vary with the journal. All six responses were private and marked no-store.
 
 Local verification covered the following workflows.
 
@@ -111,3 +111,67 @@ The comparison uses commit `4ba0471` as the baseline. Each column below shows th
 The final HTTP samples were slower despite the smaller JavaScript transfer. The median signed-in session request also rose from 9 to 17 ms. The runs took place at different times. A repeatable speed gain on production has not been established. Replacing a shifting workout placeholder reduced dashboard CLS from 0.011232 in an intermediate build to 0.000134.
 
 A second test alternated the two frontend builds in six pairs, reversing order each pair. Playwright served each build’s HTML head and assets from disk with the same local backend, member and page data. Request interception disables the HTTP cache, so compare only within this test. Dashboard median FCP went from 130 to 118 ms, LCP from 256 to 264 ms and time to the visible Start assessment action from 241 to 264 ms. This comparison reduces variation between runs but still shows mixed results. These are local lab observations. Field INP, real network conditions and production timings were outside this check.
+
+## Workout email reminders
+
+**Workout Reminders starts OFF for every account.** Registration, training profiles, device verification, new programs, workouts, and saved times never provide consent. In **Performance Hub → Settings → Workout reminders**, review the address, time and time zone, select whether the email should include exercise and program names, then choose **Turn on email reminders**. The initial time is 23:00. Saving preferences alone leaves an inactive account off. Select **Turn off** to withdraw consent. Browser appearance resets leave this server setting unchanged.
+
+The first selection uses the greeting zone, initially the browser’s time zone where available. Until the first save the training calendar retains its original Asia/Karachi default. Changing the training zone affects future evaluations and keeps existing journal dates intact. Use an IANA time zone supported by the server. A repeated minute uses the first occurrence. A spring gap moves to the first valid minute that day. After the selected minute, a new setting takes effect at the next local occurrence.
+
+### Delivery rules and failure handling
+
+- A verified, active Hub member must explicitly submit a boolean opt-in with the current preference revision. Disabling bypasses the revision check so a stale tab can stop reminders. The worker requires active consent, an unchanged valid email address and the member role.
+- On a scheduled date, **any** workout entry suppresses email for the entire account, including completed, partial, skipped, pending, custom and recovery entries. This intentionally avoids nudging a member who already logged something. A skill practice alone does not count as a workout. Skill schedules never send email.
+- The worker checks active program dates, pauses, weekday prescriptions and effective rest rules. Multiple eligible plans produce at most one email per local date for the earliest created eligible plan. The message uses the saved name, actual date and, if allowed, scheduled movements and program name. The Hub link uses the first configured trusted site origin.
+- The worker commits a unique member/date claim before contacting the provider. It locks the member and settings and checks eligibility again before dispatch. Changes during the claim gap cancel stale work. An email already handed to the provider cannot be recalled.
+- Delivery history stores timestamps and outcomes without message bodies or provider credentials. A sent outcome means the backend accepted the email. Inbox delivery remains provider-dependent. Explicit refusal, SMTP 4xx or a Brevo 429 can retry after five minutes, up to three dispatch attempts within the local date. An ambiguous error or an interrupted claim is left unresolved to avoid a duplicate. Late work expires at midnight.
+- Existing Brevo quota checks and the shared mail budget still apply. Reminder traffic competes with login and recovery emails. Review provider activity if mail volume approaches the free limit. No paid scheduler, new service, API key or environment variable is required.
+
+### Scheduling and release
+
+Migration `hub.0003_reminderpreference_reminderdelivery` adds two tables, an indexed due cursor and a unique daily constraint. It creates no subscriptions. Local Compose uses its existing Celery Beat and worker. Beat queues a check each minute. Keep both running. Render uses the existing bootstrap migration step and a Gunicorn worker hook in `backend/config/reminder_worker.py`. The hook checks up to 100 due preferences per pass in a separate thread and releases its database connections after each pass. It needs database capacity for the journal and existing mail limiter. No keep-alive requests are issued.
+
+**Delivery is best effort while the free instance is awake.** Sleep, startup, a backlog or provider delays can make email late or cause a missed day. There is no guaranteed background execution while the web instance is asleep. No email is sent retroactively for yesterday.
+
+For manual rollout, verify the database backup and existing mail configuration, then use Render’s existing web service and **Manual Deploy → Deploy latest commit** after confirming the intended Git revision. Check bootstrap and worker logs. Existing members should see OFF. To roll back, stop the scheduling process or revert the release and leave the additive tables intact. Keep a backup of the new tables and journal before any schema reversal. Reversing migration 0003 drops preference and delivery history. Older code cannot interpret the new rest rules and may discard them on edits.
+
+## Rest schedules and analytics
+
+Use **Programs** or **Skills → View details → Rest schedule**. Choose an effective date, then a single date, that date through Sunday, or the same weekday going forward. The last matching rule wins. **Restore training** reapplies the original workout template. An empty weekday remains free. Paused plans remain paused. Rules are saved with each record, preserve existing logs, and cannot be backdated.
+
+Each skill has independent rules. The first weekly rule starts its practice calendar. Mark each weekday intended for rest. A single exception alone creates no recurring practice obligation. The consistency denominator includes elapsed scheduled days and excludes rest and today. Practice on a rest day remains visible. The stage ladder distinguishes stages selected in the profile, stages practiced and self-reported milestones. Percentages use distinct achieved steps on a defined ladder through the range end. The app does not certify mastery. Daily, weekly and monthly charts keep measurement units and variations separate.
+
+In Analytics, a completed day adds one to the streak. Unscheduled and recovery days preserve it. A missed, partial, skipped or past pending day resets it unless the member also completed a workout that day. The range shows streaks within the selected dates. Overview uses lifetime history. Exercise rankings count a performed variation once per session and add the available set and repetition measurements across entries. Replacements use the performed name. Case, whitespace and hyphens are normalized. Added load volume uses kilograms times repetitions. The comparison covers an immediately preceding interval of equal length. Missing measurements and percentage changes from zero display a dash. Body values use the last measurement within each interval.
+
+The desktop divider supports dragging, arrow keys, Home, End and double-click to reset. Width is saved per member and browser, between 210 and 336 pixels. Mobile keeps its bottom navigation. Open **Guide** to read the full text behind a compact library preview.
+
+### Reproducible local verification
+
+Run from the repository root with the existing dependencies and Playwright Chromium installed.
+
+```sh
+make test
+backend/.venv/bin/python e2e/page_editor.py --hub
+```
+
+The browser fixture uses a temporary SQLite database, test media directory, loopback web server, Django in-memory mailbox and simulated Groq transport. It refuses a nonempty user table or a different database or mail backend. Test identities are `athlete0@local.test` through `athlete3@local.test` (intermediate, advanced, beginner and incomplete). A fresh random password and the local OTPs pass directly to Chromium via a private process pipe. No reusable password exists. Normal exit removes the temporary database and media. The script has no production or remote target option.
+
+The fixture generates up to 730 inclusive days ending today. Totals vary with the calendar. It checks 30, 90, 180 and 365 days and their preceding windows against independently counted exercises. Report timing covers the local Django reducer and its four SQLite queries, excluding request authentication, network and rendering. Ten coaching questions are checked per populated long-history account. The browser sends a level question through the real chat workflow with a simulated provider and exercises opt-in, changed time, duplicate scheduler ticks, local delivery and disabling. This does not establish live Groq answer quality, production database locking or external mail delivery.
+
+### Local results for this update
+
+The 2027-01-01 run began with four synthetic members, five custom plans, nine tracked skills, 901 workout entries, 1,269 practice entries, 113 body measurements and 4,978 meal entries. The longest histories cover 2025-01-02 through 2027-01-01. Counts precede the two browser journeys. Each journey added a completed workout and a practice.
+
+| Days through 2027-01-01 | Intermediate sessions / preceding | Advanced sessions / preceding | Current report time, intermediate / advanced |
+|---:|---:|---:|---:|
+| 30 | 14 / 15 | 20 / 18 | 11 / 11 ms |
+| 90 | 45 / 44 | 55 / 60 | 22 / 22 ms |
+| 180 | 89 / 87 | 115 / 116 | 37 / 40 ms |
+| 365 | 179 / 179 | 234 / 234 | 87 / 77 ms |
+
+These are individual observations on local SQLite. All 16 report calculations used four queries each. A smaller reference journal verified four completed sessions out of five scheduled, a longest streak of three and a current streak of one. Another verified two sessions, six sets, 24 reps and 60 added kg × reps after combining spelling variants. The practice reference case verified two logged days out of five elapsed practice days with three missed.
+
+- Django passed 102 tests with 89% application coverage. Frontend passed 21 tests and the TypeScript and Vite build. ESLint reported ten existing warnings in Admin and Member. Deployment checks retained W005 and W021 about HSTS subdomains and preload.
+- Chromium passed end-to-end at widths 1366 and 375. The program library also passed the page-width check at 320 and 768. The synthetic guide checks covered image and placeholder rendering and equal card height. Date filtering retained an open consistency calendar.
+- A separate local PostgreSQL 16 test used a temporary Unix-socket-only cluster. Eight concurrent dispatchers raced on each of five dates. The Django mailbox received one email per date and none from eight further attempts after opt-out. SQLite migration reversal and reapplication preserved a synthetic member without enabling reminders. Gunicorn configuration, a simulated polling tick and Celery task registration were checked locally.
+- No Render deploy, external email, production migration or live Groq request was performed.

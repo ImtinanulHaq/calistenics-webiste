@@ -46,3 +46,18 @@ test('workout cards distinguish recovery, substitutions and unfinished logs', ()
   expect(log('Skipped')).toBe('Skipped')
   expect(workoutState(draft('workout', '2026-12-30', { rest: true }))).toBe('Recovery')
 })
+
+test('a one-day override restores only that date in a recurring rest schedule', () => {
+  const plan = draft('plan', '2026-12-21', {
+    end: '2027-01-18',
+    schedule: [{ weekday: 0, name: 'Row' }],
+    rests: [
+      { start: '2026-12-28', weekday: 0, rest: true },
+      { start: '2027-01-04', end: '2027-01-04', rest: false },
+    ],
+  })
+  expect(scheduled(plan, '2026-12-21')).toHaveLength(1)
+  expect(scheduled(plan, '2026-12-28')).toHaveLength(0)
+  expect(scheduled(plan, '2027-01-04')).toHaveLength(1)
+  expect(scheduled(plan, '2027-01-11')).toHaveLength(0)
+})

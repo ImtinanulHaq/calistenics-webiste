@@ -6,7 +6,8 @@ const guides = [
     'Settings',
     [
       'Choose Dark, Light or System and a Gold or Copper accent. Preferences apply to this account on this browser. Restore defaults brings back the original dark and gold appearance.',
-      'Hide optional Overview sections or skip setup. Select a greeting time zone for travel. The schedule uses Pakistan time so existing training dates stay consistent.',
+      'Hide optional Overview sections or skip setup. Select a greeting time zone for travel. Save the training time zone in Workout reminders. Email is off until you turn it on. Existing records keep their dates.',
+      'Drag the desktop sidebar edge or focus it and use the arrow keys. Double-click the edge or select Reset sidebar width in Settings to return to the original size.',
       'Activity filters saved journal entries. Personal records shows your highest values in the selected range. Use your browser’s Back button to return to the previous section.',
     ],
   ],
@@ -25,6 +26,7 @@ const guides = [
     [
       'Choose Customize under a library program or Build custom program. Give it a name and start date. Pick a duration or set an inclusive end date. A 15-day plan includes the starting day.',
       'Select each weekday in turn. Add exercises by typing or using Exercise suggestions. Enter sets and reps per set, seconds for a hold, rest in seconds and any alternative. Use Move up or Move down to order them. Empty days are rest days. Make rest day clears only that weekday in the draft.',
+      'Open View details → Rest schedule to mark a date, the rest of that week or a weekly rest day. Restore training returns to the template. Skill schedules work independently and never send email.',
       'The week repeats by weekday. Use Edit, extend or pause to change the end date or status. Paused days are excluded. Resume with Active and extend separately if needed. Mark a finished plan Completed or Archived. Duplicate starts a new draft without copying workout logs.',
     ],
   ],
@@ -52,6 +54,7 @@ const guides = [
     [
       'Choose a preset or open More dates to set From and Through for up to a year. The calendar opens that date in Workout. The ring counts logged outcomes. Bars compare sessions or interval totals. The line connects measurements. Shaded intake charts show estimates. Missing days do not imply zero.',
       'Select Performance metric, move the slider or inspect View data. Compare reps at similar load and technique. Added kg × reps only measures added resistance. Compare holds within a single variation. Body charts show logged measurements, with weight in kg, lengths in cm and body fat in percent.',
+      'Open Workout consistency for the calendar. Exercise frequency counts each performed movement once per session. Compare with preceding period uses an equal number of days immediately before your range.',
       'Program comparison counts linked sessions in range. Completion divides finished scheduled sessions by scheduled sessions. Duration shows the full calendar span. Body and skill changes can overlap plans. Changes compare first and last observations. Peak means highest recorded value.',
     ],
   ],

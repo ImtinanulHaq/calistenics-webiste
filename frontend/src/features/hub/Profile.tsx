@@ -120,6 +120,7 @@ export function useOverview(active: boolean) {
 }
 
 export function Dashboard({
+  zone,
   stats,
   records,
   today,
@@ -131,6 +132,7 @@ export function Dashboard({
 }: {
   records: Row[]
   today: string
+  zone: string
   stats: ReturnType<typeof useOverview>
   focus: React.ReactNode
   setup: () => void
@@ -188,7 +190,7 @@ export function Dashboard({
       <div className="dayGrid">
         <section className="focusPanel">
           <span className="overline">
-            Today’s workout{prefs.zone !== 'Asia/Karachi' && ' · ' + today + ' PKT'}
+            Today’s workout{prefs.zone !== zone && ' · ' + today + ' ' + zone}
           </span>
           {focus}
         </section>

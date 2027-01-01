@@ -7,13 +7,17 @@ from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
+from apps.accounts.models import User
 from apps.accounts.security import limit
 
 from .analytics import body_trends, overview, plan_progress, report, skill_progress
+from .calendar import change_rest
 from .coach import answer, configured
 from .devices import active
-from .journal import DAY, check, pack, save, today
-from .models import Record
+from .journal import DAY, check, pack, save, today, training_zone
+from .models import Record, ReminderDelivery, ReminderPreference
+from .progression import progression
+from .reminders import configure, describe
 
 
 @extend_schema(request=dict, responses=dict)
@@ -27,6 +31,17 @@ def hub(request, action):
     ):
         raise PermissionDenied("Sign out and verify your email again.")
     user = request.user
+    pref = ReminderPreference.objects.filter(owner=user).first() or ReminderPreference(
+        owner=user
+    )
+    token = training_zone.set(pref.zone)
+    try:
+        return handle(request, action, user, pref)
+    finally:
+        training_zone.reset(token)
+
+
+def handle(request, action, user, pref):
     rows = Record.objects.filter(owner=user)
     args = request.query_params
     chats = rows.filter(kind="chat")
@@ -41,6 +56,15 @@ def hub(request, action):
         raise PermissionDenied("Account changed. Reload before continuing.")
     if request.method in ("POST", "DELETE") and not isinstance(request.data, dict):
         raise ValidationError("Expected a JSON object.")
+    if action == "reminders":
+        if request.method == "GET":
+            return Response(describe(user, pref))
+        if request.method == "POST":
+            return Response(configure(user, request.data))
+        raise ValidationError("Invalid operation.")
+    if request.method == "POST" and action == "rest":
+        limit("journal" + str(user.pk), 90, 60)
+        return Response(change_rest(user, request.data, today()))
     if request.method == "POST" and action == "save":
         limit("journal" + str(user.pk), 90, 60)
         item = check(request.data)
@@ -60,6 +84,7 @@ def hub(request, action):
         return Response(pack(save(user, item)))
     if request.method == "DELETE" and action in ["chat", "erase", "entry"]:
         with transaction.atomic():
+            User.objects.select_for_update().get(pk=user.pk)
             if action == "erase":
                 limit("erase" + str(user.pk), 5, 900)
                 pwd = request.data.get("password")
@@ -72,6 +97,8 @@ def hub(request, action):
                 rows.filter(kind__in=["revision", "split"]).delete()
                 rows.filter(kind__in=["practice", "workout"]).delete()
                 rows.delete()
+                ReminderPreference.objects.filter(owner=user).delete()
+                ReminderDelivery.objects.filter(owner=user).delete()
             elif action == "chat":
                 chats.delete()
             else:
@@ -106,7 +133,9 @@ def hub(request, action):
                     k: v for k, v in row.data.items() if k in ("name", "status", "end")
                 }
             records.append(item)
-        return Response(dict(today=current, ai=configured(), records=records))
+        return Response(
+            dict(today=current, zone=pref.zone, ai=configured(), records=records)
+        )
     if action == "export":
         limit("export" + str(user.pk), 6, 3600)
         return Response([pack(x) for x in rows.iterator()])
@@ -148,6 +177,8 @@ def hub(request, action):
                     ]
             return Response(past)
         if action == "report":
+            if args.get("section") == "progression":
+                return Response(progression(rows, args, start, end))
             if args.get("section") == "skills":
                 return Response(skill_progress(rows, start, end))
             if args.get("section") == "body":

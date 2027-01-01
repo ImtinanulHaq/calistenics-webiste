@@ -75,7 +75,12 @@ CACHES = {
 }
 CELERY_BROKER_URL = REDIS + "0"
 CELERY_BEAT_SCHEDULE = {
-    "cleanup": {"task": "apps.accounts.tasks.cleanup", "schedule": crontab(minute=0)}
+    "workout-reminders": {
+        "task": "apps.hub.tasks.workout_reminders",
+        "schedule": crontab(minute="*"),
+        "options": {"expires": 55},
+    },
+    "cleanup": {"task": "apps.accounts.tasks.cleanup", "schedule": crontab(minute=0)},
 }
 CELERY_TASK_IGNORE_RESULT = True
 STATIC_URL = "/static/"

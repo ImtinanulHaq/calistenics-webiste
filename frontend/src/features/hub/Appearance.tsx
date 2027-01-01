@@ -1,8 +1,18 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useSite } from '../../services/api'
+const Reminders = lazy(() => import('./Reminders'))
 const defaults = {
+  width: 240,
   mode: 'Dark',
-  zone: 'Asia/Karachi',
+  zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Karachi',
   accent: 'Gold',
   compact: false,
   skills: true,
@@ -34,9 +44,12 @@ function read(key: string) {
     if (['Dark', 'Light', 'System'].includes(data.mode)) valid.mode = data.mode
     if (
       typeof data.zone === 'string' &&
-      (data.zone === 'Asia/Karachi' || Intl.supportedValuesOf?.('timeZone').includes(data.zone))
+      (data.zone === 'UTC' ||
+        data.zone === 'Asia/Karachi' ||
+        Intl.supportedValuesOf?.('timeZone').includes(data.zone))
     )
       valid.zone = data.zone
+    if (Number.isInteger(data.width)) valid.width = Math.min(336, Math.max(210, data.width))
     if (data.accent === 'Copper') valid.accent = data.accent
     return valid
   } catch {
@@ -80,6 +93,9 @@ export function Settings() {
   const { prefs, change, persistent } = useAppearance()
   return (
     <section className="settingsPage">
+      <Suspense fallback={<p role="status">Loading settings…</p>}>
+        <Reminders />
+      </Suspense>
       <h2>Theme & appearance</h2>
       <p>Saved for your account on this browser. Your public website theme stays separate.</p>
       {!persistent && (
@@ -114,13 +130,21 @@ export function Settings() {
         Greeting time zone
         <select value={prefs.zone} onChange={(e) => change({ zone: e.target.value })}>
           {Array.from(
-            new Set(['Asia/Karachi', ...(Intl.supportedValuesOf?.('timeZone') || [])]),
+            new Set([
+              prefs.zone,
+              'UTC',
+              'Asia/Karachi',
+              ...(Intl.supportedValuesOf?.('timeZone') || []),
+            ]),
           ).map((zone) => (
             <option key={zone}>{zone}</option>
           ))}
         </select>
       </label>
-      <small>Workout days and reporting periods always follow Pakistan time.</small>
+      <small>The training time zone is saved separately above.</small>
+      <button className="railReset" onClick={() => change({ width: 240 })}>
+        Reset sidebar width
+      </button>
       <fieldset>
         <legend>Overview sections</legend>
         {(

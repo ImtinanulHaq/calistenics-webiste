@@ -2,6 +2,7 @@ from collections import Counter, defaultdict
 from datetime import date
 
 from .breakdown import Breakdown
+from .calendar import resting
 from .journal import DAY, between, today
 from .models import Record
 
@@ -14,7 +15,7 @@ def status(d):
         return "Completed"
     if states == {"Skipped"}:
         return "Skipped"
-    if states == {"Pending"}:
+    if "Pending" in states and states <= {"Pending", "Skipped"}:
         return "Pending"
     return "Partial"
 
@@ -31,7 +32,7 @@ def trend(points):
     )
 
 
-def scheduled_sessions(plans, start, end):
+def scheduled_sessions(plans, start, end, rest_days=None):
     scheduled = set()
     for p in plans:
         weekdays = {x["weekday"] for x in p.data["schedule"]}
@@ -40,8 +41,11 @@ def scheduled_sessions(plans, start, end):
         last = min(end, date.fromisoformat(p.data["end"]))
         while day <= last:
             due = past.get(str(day), day.weekday() in weekdays)
-            if due and between(day, p):
-                scheduled.add((p.pk, day))
+            if between(day, p):
+                if due and not resting(p.data, day):
+                    scheduled.add((p.pk, day))
+                elif rest_days is not None:
+                    rest_days.add(day)
             day += DAY
     return scheduled
 
@@ -93,7 +97,11 @@ def report(user, start, end, *, dashboard=False, section=None):
     recent = {}
     skips = Counter()
     days = set()
-    scheduled = scheduled_sessions(plans, start, end)
+    frequency = {}
+    rest_days = set()
+    scheduled = scheduled_sessions(plans, start, end, rest_days)
+    for rest_day in rest_days - {d for _, d in scheduled}:
+        events[str(rest_day)].append("Rest")
     detail = Breakdown(plans, scheduled, start)
     for _, due_day in scheduled:
         daily[str(due_day)]["Scheduled"] += 1
@@ -176,6 +184,7 @@ def report(user, start, end, *, dashboard=False, section=None):
             days.add(r.day)
         if state == "Rest":
             counts["Recovery days"] += 1
+        seen = set()
         for e in d["exercises"]:
             if e["status"] == "Skipped":
                 skips[e["name"]] += 1
@@ -187,6 +196,22 @@ def report(user, start, end, *, dashboard=False, section=None):
             counts["Sets"] += e.get("sets", 0)
             reps = e.get("reps", 0) * e.get("sets", 1)
             counts["Repetitions"] += reps
+            if not dashboard and section in (None, "compare"):
+                identity = " ".join(name.casefold().replace("-", " ").split())
+                stat = frequency.setdefault(
+                    identity, {"name": name, "key": identity, "sessions": 0}
+                )
+                if identity not in seen:
+                    seen.add(identity)
+                    stat["sessions"] += 1
+                if "sets" in e:
+                    stat["sets"] = stat.get("sets", 0) + e["sets"]
+                if "reps" in e:
+                    stat["reps"] = stat.get("reps", 0) + reps
+                    if "kg" in e:
+                        stat["volume"] = round(
+                            stat.get("volume", 0) + reps * e["kg"], 2
+                        )
             if "reps" in e:
                 daily[day]["Repetitions"] += reps
                 if "kg" in e:
@@ -210,7 +235,7 @@ def report(user, start, end, *, dashboard=False, section=None):
     streak = 0
     day = end
     while day >= start:
-        labels = events.get(str(day), [])
+        labels = [x for x in events.get(str(day), []) if not x.startswith("Skill · ")]
         if day in days:
             streak += 1
         elif "Missed" in labels or any(
@@ -231,6 +256,7 @@ def report(user, start, end, *, dashboard=False, section=None):
             v.endswith(("Skipped", "Partial", "Missed"))
             or (label < str(today()) and v.endswith("Pending"))
             for v in values
+            if not v.startswith("Skill · ")
         ):
             run = 0
     if counts["Scheduled"]:
@@ -258,6 +284,35 @@ def report(user, start, end, *, dashboard=False, section=None):
         series["Monthly · training days"].append([max(str(start), month), len(dates)])
     breakdown = detail.finish(daily, meals, skills, series)
     trends = {k: trend(v) for k, v in series.items()}
+    ranked = sorted(frequency.values(), key=lambda x: (-x["sessions"], x["key"]))
+    comparison = {
+        key: counts[key]
+        for key in (
+            "Sessions",
+            "Sessions per week",
+            "Minutes",
+            "Training days",
+            "Practices",
+            "Scheduled",
+            "Plan completions",
+        )
+        if key in counts
+        or (
+            counts["Scheduled"]
+            and key in ("Sessions", "Sessions per week", "Plan completions")
+        )
+    }
+    for item in ranked:
+        comparison["Sessions · " + item["key"]] = item["sessions"]
+    for name, t in (
+        trends.items() if not dashboard and section in (None, "compare") else ()
+    ):
+        if name.startswith(("Exercise · ", "Skill · ")):
+            comparison["Peak · " + name] = t["best"]
+        elif name.startswith("Body · "):
+            comparison["Latest · " + name] = t["current"]
+    if section == "compare":
+        return dict(comparison=comparison)
     if section == "records":
         return dict(
             series={
@@ -271,6 +326,19 @@ def report(user, start, end, *, dashboard=False, section=None):
         user, start, end, p, counts, recent, skips, meals, trends, breakdown["programs"]
     )
 
+    if end == today():
+        advice = advice.copy()
+        for skill in skills.values():
+            if resting(skill, end):
+                advice["Skill · " + skill["name"]] = (
+                    "Scheduled rest today. Resume practice on your next training day."
+                )
+        if "Rest" in events.get(str(end), []) and not daily.get(str(end), {}).get(
+            "Scheduled"
+        ):
+            advice["Training"] = (
+                "Today is a rest day. Review your next session when recovered."
+            )
     if dashboard:
         # The 30-day pass already has all week-to-date events and counts.
         monday = str(end - DAY * end.weekday())
@@ -347,6 +415,8 @@ def report(user, start, end, *, dashboard=False, section=None):
         )
     return dict(
         **breakdown,
+        frequency=ranked,
+        comparison=comparison,
         targets=targets,
         insights=insights,
         goals=p.get("goals", []),
@@ -603,10 +673,11 @@ def plan_progress(rows, current):
         weekdays = {x["weekday"] for x in plan.data["schedule"]}
         upcoming = None
         if plan.data["status"] == "Active":
-            while cursor <= end and cursor < max(current, plan.day) + 8 * DAY:
+            while cursor <= end:
                 if (
                     cursor.weekday() in weekdays
                     and between(cursor, plan)
+                    and not resting(plan.data, cursor)
                     and (plan.pk, cursor) not in logged
                 ):
                     upcoming = str(cursor)
