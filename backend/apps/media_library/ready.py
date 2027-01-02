@@ -160,7 +160,28 @@ def staged(asset, file, homepage):
         # Render uses unique keys and overwrite=True. Record before PUT so a
         # lost acknowledgement also triggers cleanup.
         created.append(name)
-        key = default_storage.save(name, content)
+        try:
+            key = default_storage.save(name, content)
+        except Exception as exc:
+            # The S3 SDK is only installed on Render.
+            response = getattr(exc, "response", None)
+            if not isinstance(response, dict):
+                raise
+            code = response.get("Error", {}).get("Code")
+            status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if (
+                name.startswith("originals/")
+                and name.endswith((".jpg", ".jpeg", ".png"))
+                and (
+                    status in (400, 415)
+                    or code in ("InvalidMimeType", "UnsupportedMediaType")
+                )
+            ):
+                raise ValidationError(
+                    "Storage rejected the original. Check the private bucket’s JPEG and PNG permissions "
+                    "or choose a WebP copy and keep the original on your device."
+                ) from exc
+            raise
         if key != name:
             created.append(key)
         return key

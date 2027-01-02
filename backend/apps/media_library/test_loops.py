@@ -286,3 +286,42 @@ def test_image_framing_preserves_source(admin, settings, tmp_path, render):
         source,
         second,
     ]
+
+
+def test_webp_only_bucket(admin, settings, tmp_path, monkeypatch):
+    from io import BytesIO
+
+    from django.core.files.storage import default_storage
+
+    settings.RENDER_PUBLIC = True
+    save = default_storage.save
+
+    class BlockedFormat(Exception):
+        response = {"Error": {"Code": "InvalidMimeType"}}
+
+    def restricted(name, content):
+        if name.endswith((".png", ".jpg")):
+            raise BlockedFormat()
+        return save(name, content)
+
+    monkeypatch.setattr(default_storage, "save", restricted)
+    for ext, fmt in [("png", "PNG"), ("jpg", "JPEG"), ("webp", "WEBP")]:
+        data = BytesIO()
+        Image.new("RGB", (64, 64)).save(data, fmt)
+        response = admin.post(
+            "/api/v1/admin/media/",
+            {
+                "permission": "yes",
+                "alt": "Test",
+                "upload": SimpleUploadedFile(
+                    "photo." + ext, data.getvalue(), content_type="image/" + fmt.lower()
+                ),
+            },
+            format="multipart",
+        )
+        if ext == "webp":
+            assert response.status_code == 200 and Media.objects.count() == 1
+        else:
+            assert response.status_code == 400 and "WebP copy" in response.data["error"]
+            assert not Media.objects.exists()
+            assert not any(p.is_file() for p in tmp_path.rglob("*"))

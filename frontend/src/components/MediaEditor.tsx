@@ -93,6 +93,9 @@ export function MediaEditor({
       canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
       const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.92))
       if (!blob || blob.type !== 'image/webp' || blob.size > limits.mb * 1e6) throw Error()
+      setReady(false)
+      library?.(undefined)
+      if (library) block(true)
       resize(false)
       setUrl('')
       setFile(new File([blob], 'resized.webp', { type: blob.type }))
@@ -173,6 +176,18 @@ export function MediaEditor({
             JPEG, PNG or WebP · up to {limits.mb} MB and {limits.mp} megapixels. Larger photos can
             be resized before upload.
           </p>
+          {ready && file && file.type !== 'image/webp' && (
+            <details>
+              <summary>Storage only accepts WebP?</summary>
+              <p>
+                Keep your original locally. This option uploads an uncropped WebP copy up to 2000
+                pixels on its longest edge instead of the original file.
+              </p>
+              <button type="button" className="action" onClick={reduce}>
+                Use WebP copy
+              </button>
+            </details>
+          )}
           {oversize && (
             <div className="cropWarning">
               This photo exceeds the upload limit. Keep your original locally. Only a resized,

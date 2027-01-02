@@ -117,6 +117,9 @@ try {
   ).toContainText("2000 × 1875");
   await button(dialog, "Cancel selection").click();
   await select(1083, 1083);
+  await dialog.getByText("Storage only accepts WebP?").click();
+  await button(dialog, "Use WebP copy").click();
+  await expect(dialog).toContainText("Full-frame copy selected");
   await expect(result).toHaveCSS("object-fit", "contain");
   await select(800, 1000);
   await fit.selectOption("cover");
