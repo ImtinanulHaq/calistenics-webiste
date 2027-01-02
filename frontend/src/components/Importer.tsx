@@ -1,3 +1,4 @@
+import { placementFor } from './placements'
 import { useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileJson, Copy, Download, History, Check, CircleAlert } from 'lucide-react'
@@ -117,6 +118,7 @@ function report(b: Batch) {
 }
 
 function EditRecord({
+  kind,
   row,
   spec,
   close,
@@ -125,6 +127,7 @@ function EditRecord({
   refresh,
   update,
 }: {
+  kind: string
   row: Row
   spec: Spec
   close: () => void
@@ -246,6 +249,7 @@ function EditRecord({
                 <details>
                   <summary>Upload a new {f.type === 'video' ? 'video' : 'photo'}</summary>
                   <MediaEditor
+                    placement={placementFor(kind + '/' + String(draft.slug || ''))}
                     label={'Upload ' + k}
                     video={f.type === 'video'}
                     block={block}
@@ -880,6 +884,7 @@ export function Importer({ labels }: { labels: Record<string, string> }) {
                   </div>
                   {edit !== undefined && (
                     <EditRecord
+                      kind={kind}
                       row={doc.records.at(edit) || {}}
                       spec={spec}
                       assets={files}

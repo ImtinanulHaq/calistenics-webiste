@@ -152,7 +152,12 @@ class Library:
                     raise s.ValidationError(
                         "Split the upload into smaller photo batches (30 photos or 20 MB processed)."
                     )
-                obj = Media(file="preview.webp", status="ready", category="Import")
+                obj = Media(
+                    file="preview.webp",
+                    status="ready",
+                    category="Import",
+                    fit="contain",
+                )
                 self.sources[obj] = raw
                 self.thumbs[value] = thumb
                 self.versions[value] = hashlib.sha256(raw).hexdigest()

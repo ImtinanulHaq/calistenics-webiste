@@ -212,3 +212,77 @@ def test_render_upload(admin, settings, tmp_path, monkeypatch):
     } == old
     assert send(admin, content, asset=asset).status_code == 200
     assert all(not default_storage.exists(name) for name in old)
+
+
+@pytest.mark.parametrize("render", [False, True])
+def test_image_framing_preserves_source(admin, settings, tmp_path, render):
+    from io import BytesIO
+
+    settings.RENDER_PUBLIC = render
+    base = "/api/v1/admin/media/"
+
+    def photo(width, height):
+        output = BytesIO()
+        Image.new("RGB", (width, height), "gold").save(output, format="PNG")
+        return output.getvalue()
+
+    def upload_data(source):
+        return {
+            "permission": "yes",
+            "alt": "Planche",
+            "upload": SimpleUploadedFile(
+                "original.png", source, content_type="image/png"
+            ),
+            "fit": "cover",
+            "zoom": 1.5,
+            "x": 96,
+            "y": 0,
+        }
+
+    source = photo(2400, 3000)
+    response = admin.post(base, upload_data(source), format="multipart")
+    assert response.status_code == 200, response.data
+    asset = Media.objects.get()
+    assert (asset.fit, asset.zoom, asset.x, asset.y) == ("cover", 1.5, 96, 0)
+    assert len(asset.originals) == 1
+    key = asset.originals[0]
+    assert key.startswith("originals/") and (tmp_path / key).read_bytes() == source
+    assert "originals" not in response.data
+    assert "originals" not in admin.get(base).data[0]
+    assert (
+        APIClient()
+        .get(f"/published-media/{asset.pk}/originals/{key.split('/')[-1]}")
+        .status_code
+        == 404
+    )
+    for field, size in [(asset.file, (1600, 2000)), (asset.small, (576, 720))]:
+        with Image.open(field.path) as image:
+            assert image.size == size and image.format == "WEBP"
+    url = base + str(asset.pk) + "/"
+    for invalid in [
+        {"zoom": "NaN"},
+        {"zoom": 5},
+        {"fit": "contain"},
+        {"x": 101},
+        {"fit": "stretch"},
+    ]:
+        assert admin.patch(url, invalid, format="multipart").status_code == 400
+    assert (
+        admin.post(url, {"fit": "contain", "zoom": 1}, format="multipart").status_code
+        == 200
+    )
+    filename = asset.file.name
+    asset.refresh_from_db()
+    assert (
+        asset.fit == "contain"
+        and asset.file.name == filename
+        and asset.originals == [key]
+    )
+    second = photo(800, 450)
+    assert admin.post(url, upload_data(second), format="multipart").status_code == 200
+    asset.refresh_from_db()
+    assert len(asset.originals) == 2
+    assert [(tmp_path / name).read_bytes() for name in asset.originals] == [
+        source,
+        second,
+    ]

@@ -1,0 +1,85 @@
+.mediaEdit,
+.imageGuide,
+.frameGrid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.imageGuide {
+  background: var(--surface);
+  padding: 14px;
+  border-radius: 8px;
+  line-height: 1.5;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+.imageGuide p {
+  margin: 6px 0 10px;
+  font-size: inherit;
+}
+.imageGuide strong {
+  font-size: 17px;
+}
+.imageGuide .action {
+  margin: 12px 18px 0 0;
+}
+.frameGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
+  gap: 14px;
+  margin: 14px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.resultFrame,
+.sourceFrame {
+  margin: 6px auto;
+  overflow: hidden;
+  position: relative;
+  border-radius: 5px;
+  background: #14171a;
+}
+.sourceFrame {
+  width: fit-content;
+  max-width: 100%;
+}
+.sourceFrame img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  width: auto;
+  height: auto;
+  cursor: crosshair;
+}
+.sourceFrame i {
+  position: absolute;
+  pointer-events: none;
+  border: 2px solid white;
+  box-shadow: 0 0 0 2px #111;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.resultFrame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+.cropWarning {
+  padding: 10px;
+  border-left: 3px solid #d79b37;
+  background: #d79b371c;
+}
+.mediaEdit input,
+.mediaEdit select {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .mediaEdit,
+  .imageGuide {
+    padding: 9px;
+  }
+}

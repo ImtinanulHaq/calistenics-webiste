@@ -14,7 +14,7 @@ from django.core.files.base import ContentFile, File
 from django.core.files.storage import default_storage
 from rest_framework.exceptions import ValidationError
 
-from .service import MediaFailure, scan, store_image, validate_upload
+from .service import MediaFailure, scan, store_upload, validate_upload
 
 
 def checked_video(source, target, homepage):
@@ -191,7 +191,7 @@ def staged(asset, file, homepage):
                 with output.open("rb") as stream:
                     asset.file = store(f"{prefix}{uuid.uuid4().hex}.mp4", File(stream))
             else:
-                store_image(asset, source, store=store)
+                store_upload(asset, source, store)
         prepared = True
         yield
     except Exception as exc:

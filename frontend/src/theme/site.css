@@ -6,6 +6,22 @@
 @import '@fontsource/ibm-plex-sans/latin-700.css';
 @import '@fontsource/ibm-plex-mono/latin-500.css';
 :root {
+  /* Unitless layout values shared with the admin framing previews. */
+  --photo-card: 1.42;
+  --photo-mobile: 1;
+  --photo-wide: 1.5;
+  --photo-directory: 1;
+  --photo-athlete: 0.8;
+  --photo-reel: 1.6;
+  --photo-hub: 1.77777778;
+  --photo-wrap: 88;
+  --photo-narrow: 90;
+  --photo-gap: 8;
+  --photo-story: 28;
+  --photo-story-mobile: 260;
+  --photo-hero-left: 35;
+  --photo-hero-height: 49;
+  --photo-hero-mobile: 82;
   --bg: #eeefea;
   --surface: #fff;
   --alt: #e3e5de;
@@ -85,7 +101,7 @@ button:disabled {
   top: 0;
 }
 .wrap {
-  width: min(88%, 1440px);
+  width: min(calc(var(--photo-wrap) * 1%), 1440px);
   margin-inline: auto;
 }
 h1,
@@ -295,7 +311,7 @@ footer a {
   content: '';
 }
 .heroImage {
-  left: 35%;
+  left: calc(var(--photo-hero-left) * 1%);
 }
 .heroImage img,
 .storyPhoto img,
@@ -320,7 +336,7 @@ footer a {
   pointer-events: none;
 }
 .heroInner {
-  min-height: clamp(620px, 49vw, 800px);
+  min-height: clamp(620px, calc(var(--photo-hero-height) * 1vw), 800px);
   display: flex;
   flex-direction: column;
   padding-block: 64px 32px;
@@ -443,11 +459,11 @@ footer {
 .split {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8%;
+  gap: calc(var(--photo-gap) * 1%);
   align-items: center;
 }
 .storyPhoto {
-  height: clamp(280px, 28vw, 480px);
+  height: clamp(280px, calc(var(--photo-story) * 1vw), 480px);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -457,6 +473,7 @@ footer {
   filter: saturate(0.5);
 }
 .about .storyPhoto img {
+  object-fit: contain;
   filter: grayscale(1);
 }
 .strip.calisthenics .storyPhoto {
@@ -497,13 +514,13 @@ footer {
   text-align: left;
 }
 .thumb {
-  aspect-ratio: 1.42;
+  aspect-ratio: var(--photo-card);
   background: var(--alt);
   border-radius: 6px;
   overflow: hidden;
   position: relative;
 }
-.thumb span {
+.thumb span:not(.photoZoom) {
   position: absolute;
   bottom: 12px;
   left: 12px;
@@ -699,7 +716,7 @@ iframe {
     max-width: 43vw;
   }
   .wrap {
-    width: 90%;
+    width: calc(var(--photo-narrow) * 1%);
   }
   .heroInner {
     min-height: 590px;
@@ -740,7 +757,7 @@ iframe {
   .heroImage {
     left: 0;
   }
-  .heroImage img {
+  .heroImage img[data-fit='auto'] {
     object-position: 65% 18% !important;
   }
   .heroImage:after {
@@ -750,7 +767,7 @@ iframe {
   }
   .heroInner {
     padding: 0 0 20px;
-    min-height: clamp(610px, 82svh, 790px);
+    min-height: clamp(610px, calc(var(--photo-hero-mobile) * 1svh), 790px);
   }
   .heroCopy {
     margin: auto 0 0;
@@ -812,7 +829,7 @@ iframe {
     font-size: 23px;
   }
   .thumb {
-    aspect-ratio: 1;
+    aspect-ratio: var(--photo-mobile);
   }
   .sectionHead {
     display: block;
@@ -824,7 +841,7 @@ iframe {
     font-size: clamp(42px, 12vw, 68px);
   }
   .storyPhoto {
-    height: 260px;
+    height: calc(var(--photo-story-mobile) * 1px);
   }
 }
 @media (max-width: 410px) {
@@ -978,9 +995,9 @@ iframe {
   .collection.skills .thumb,
   .collection.shop .thumb,
   .collection.movements .thumb {
-    aspect-ratio: 3 / 2;
+    aspect-ratio: var(--photo-wide);
   }
-  .shop .thumb span {
+  .shop .thumb span:not(.photoZoom) {
     font-size: 11px;
     bottom: 4px;
     left: 4px;
@@ -1161,14 +1178,14 @@ iframe {
   margin: 0;
 }
 .collection:is(.community, .athletes) .thumb {
-  aspect-ratio: 1;
+  aspect-ratio: var(--photo-directory);
 }
 .collection:is(.community, .athletes, .shop) img,
 .feature.athletes img {
   filter: none;
 }
 .feature.athletes img {
-  aspect-ratio: 4/5;
+  aspect-ratio: var(--photo-athlete);
   object-fit: cover;
 }
 .feature img {
@@ -1201,7 +1218,7 @@ iframe {
   margin-bottom: 16px;
 }
 .player {
-  aspect-ratio: 16/10;
+  aspect-ratio: var(--photo-reel);
   position: relative;
   background: #101215;
   color: #fff;
@@ -1218,7 +1235,7 @@ iframe {
 .player button video {
   object-fit: cover;
 }
-.player button span {
+.player button span:not(.photoZoom) {
   position: absolute;
   bottom: 16px;
   left: 18px;
@@ -1452,7 +1469,7 @@ iframe {
     animation: drive 245ms var(--ease-out);
   }
   @media (min-width: 761px) {
-    .hero:has(.slides button:focus) .heroImage img {
+    .hero:has(.slides button:focus) .heroImage img[data-fit='auto'] {
       animation: settle 360ms var(--ease-out);
     }
   }
@@ -1556,7 +1573,7 @@ iframe {
     .thumb img {
       transition: transform 430ms var(--ease-out);
     }
-    a.tile:is(:hover, :focus-visible) .thumb img {
+    a.tile:is(:hover, :focus-visible) .thumb img[data-fit='auto'] {
       transform: scale(1.04);
     }
     :is(.action, a.tile, .btn):is(:hover, :focus-visible) svg {
@@ -1756,4 +1773,31 @@ header .desktop .hubLink,
   color: #efbd57;
   padding: 1.35rem 5%;
   font-weight: 600;
+}
+
+.photoZoom {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: inherit;
+}
+:is(.heroImage, .storyPhoto, .thumb, .player, .tileMedia) .photoZoom {
+  width: 100%;
+  height: 100%;
+}
+.feature .photoZoom {
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.feature .photoZoom img {
+  display: block;
+  margin: 0;
+}
+.brand .logoFrame {
+  flex: none;
+  overflow: hidden;
+  display: block;
+}
+.brand .logoFrame img {
+  display: block;
 }

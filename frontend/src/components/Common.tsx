@@ -1,3 +1,4 @@
+import { frameStyle } from './frame'
 import { EntryPicture } from './Illustration'
 import { ContentPlaceholder } from './ContentPlaceholder'
 import { Badges } from './Directory'
@@ -27,14 +28,15 @@ export function Photo({
         <figcaption>{asset.description}</figcaption>
       </figure>
     )
-  return (
+  const image = (
     <img
       alt={asset.alt}
       onError={() => setFailed(asset.file)}
       width={thumbnail ? 426 : undefined}
       height={thumbnail ? 300 : undefined}
       decoding={hero ? 'auto' : 'async'}
-      style={{ objectPosition: asset.x + '% ' + (hero && asset.y === 50 ? 20 : asset.y) + '%' }}
+      style={frameStyle(asset, hero)}
+      data-fit={asset.fit || 'auto'}
       loading={hero ? 'eager' : 'lazy'}
       fetchPriority={hero ? 'high' : 'auto'}
       srcSet={asset.small ? asset.small + ' 720w, ' + asset.file + ' 2000w' : undefined}
@@ -48,6 +50,7 @@ export function Photo({
       src={asset.file}
     />
   )
+  return (asset.zoom || 1) > 1 ? <span className="photoZoom">{image}</span> : image
 }
 export function Modal({
   children,

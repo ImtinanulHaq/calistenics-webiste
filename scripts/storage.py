@@ -1,5 +1,6 @@
 """Stream only application media between a private S3 bucket and age."""
 
+import mimetypes
 import re
 import sys
 import tarfile
@@ -13,7 +14,9 @@ bucket = default_storage.bucket
 
 def validate(name):
     if not re.fullmatch(
-        r"(?:(?:defaults/)?[a-zA-Z0-9_-]+|loops/[0-9a-f]{32})\.(webp|mp4)", name
+        r"(?:(?:defaults/)?[a-zA-Z0-9_-]+|loops/[0-9a-f]{32})\.(webp|mp4)"
+        r"|originals/[0-9a-f]{32}\.(?:jpe?g|png|webp)",
+        name,
     ):
         raise ValueError("Unexpected object key. Use a dedicated app bucket.")
 
@@ -34,7 +37,7 @@ else:
             validate(member.name)
             if not member.isfile() or member.size > 50_000_000:
                 raise ValueError("Invalid archive entry.")
-            mime = "image/webp" if member.name.endswith(".webp") else "video/mp4"
+            mime = mimetypes.guess_type(member.name)[0] or "application/octet-stream"
             with archive.extractfile(member) as stream:
                 bucket.put_object(Key=member.name, Body=stream.read(), ContentType=mime)
     sys.stdin.buffer.read()

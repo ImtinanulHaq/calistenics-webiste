@@ -1,3 +1,4 @@
+import { frameStyle } from '../components/frame'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useEffect, useState, useRef } from 'react'
 import { Sun, Moon, Monitor, ChevronDown, Menu } from 'lucide-react'
@@ -8,7 +9,15 @@ function Brand() {
   return (
     <Link className="brand" to="/">
       {assets.logo && (
-        <img width="38" height="38" src={assets.logo.small || assets.logo.file} alt="" />
+        <span className="logoFrame">
+          <img
+            style={frameStyle(assets.logo)}
+            width="38"
+            height="38"
+            src={assets.logo.small || assets.logo.file}
+            alt=""
+          />
+        </span>
       )}
       {name}
     </Link>

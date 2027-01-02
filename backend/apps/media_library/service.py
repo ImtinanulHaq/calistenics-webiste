@@ -42,6 +42,12 @@ def scan(path):
             raise ValidationError("Scan failed.")
 
 
+def image_limits():
+    inline = getattr(settings, "INLINE_JOBS", False)
+    mb = int(os.getenv("IMAGE_MB", "10"))
+    return {"mb": min(mb, 6) if inline else mb, "mp": 8 if inline else 24}
+
+
 def check(file, extension):
     file.seek(0)
     header = file.read(32)
@@ -54,13 +60,15 @@ def check(file, extension):
     else:
         try:
             with Image.open(file, formats=["JPEG", "PNG", "WEBP"]) as im:
-                if im.format == {
-                    ".jpg": "JPEG",
-                    ".jpeg": "JPEG",
-                    ".png": "PNG",
-                    ".webp": "WEBP",
-                }.get(extension) and im.width * im.height <= (
-                    8000000 if getattr(settings, "INLINE_JOBS", False) else 24000000
+                if (
+                    im.format
+                    == {
+                        ".jpg": "JPEG",
+                        ".jpeg": "JPEG",
+                        ".png": "PNG",
+                        ".webp": "WEBP",
+                    }.get(extension)
+                    and im.width * im.height <= image_limits()["mp"] * 1000000
                 ):
                     im.verify()
                     return
@@ -82,6 +90,14 @@ def store_image(m, path, *, store=None):
             image.save(buf, format="WEBP", quality=85)
             name = (store or default_storage.save)(name, ContentFile(buf.getvalue()))
             setattr(m, field, name)
+
+
+def store_upload(asset, path, store):
+    """Keep the validated input separate from the two metadata-free display files."""
+    store_image(asset, path, store=store)
+    with path.open("rb") as stream:
+        key = store(f"originals/{uuid.uuid4().hex}{path.suffix}", File(stream))
+    asset.originals = [*asset.originals, key]
 
 
 def validate_upload(m, f, homepage):
@@ -269,9 +285,15 @@ def process(pk, filename, homepage=False):
                 )
                 created.append(m.file.name)
         else:
-            store_image(m, path)
+
+            def save_image(name, content):
+                key = default_storage.save(name, content)
+                created.append(key)
+                return key
+
+            store_upload(m, path, save_image)
         m.status = "ready"
-        m.save(update_fields=["file", "small", "status"])
+        m.save(update_fields=["file", "small", "originals", "status"])
         for name in old:
             if name:
                 transaction.on_commit(

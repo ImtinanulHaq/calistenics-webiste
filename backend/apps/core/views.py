@@ -20,7 +20,7 @@ from rest_framework.response import Response
 from apps.accounts.models import Audit, User
 from apps.accounts.security import audit, ip, limit, password
 from apps.media_library.ready import staged
-from apps.media_library.service import upload, validate_usage
+from apps.media_library.service import image_limits, upload, validate_usage
 
 from .documents import save_pdf
 from .models import (
@@ -65,6 +65,7 @@ def config(r):
 def public_settings(_version):
     return {
         **brand(),
+        "imageLimits": image_limits(),
         "maps": os.getenv("MAPS_KEY", ""),
         "assets": {
             x.slug: Asset(x.image).data
@@ -223,17 +224,26 @@ def listing(section):
     if section == "media":
         serializer = Asset(context={"admin": True})
         media = Media.objects.prefetch_related(
-            Prefetch("entries", queryset=Entry.objects.only("title", "image_id")),
-            Prefetch("additional", queryset=Entry.objects.only("title")),
+            Prefetch(
+                "entries",
+                queryset=Entry.objects.only("title", "kind", "slug", "image_id"),
+            ),
+            Prefetch(
+                "additional", queryset=Entry.objects.only("title", "kind", "slug")
+            ),
             Prefetch("videos", queryset=Entry.objects.only("title", "video_id")),
         )
         return [
             serializer.to_representation(m)
             | {
+                "placements": [
+                    f"{e.kind}/{e.slug}"
+                    for e in [*m.entries.all(), *m.additional.all()]
+                ],
                 "usage": [
                     e.title
                     for e in [*m.entries.all(), *m.additional.all(), *m.videos.all()]
-                ]
+                ],
             }
             for m in media
         ]
@@ -345,7 +355,7 @@ def change(r, section, id):
                 or m.status == "processing"
             ):
                 raise ValidationError("Remove references or wait for processing.")
-            for key in [m.file.name, m.small.name]:
+            for key in [m.file.name, m.small.name, *m.originals]:
                 if key:
                     transaction.on_commit(
                         lambda path=key: default_storage.delete(path), robust=True

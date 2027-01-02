@@ -18,6 +18,18 @@ class Record(models.Model):
 class Media(Record):
     file = models.FileField(blank=True)
     small = models.FileField(blank=True)
+    # Private archive, oldest first. Never serialize raw uploads or their keys.
+    originals = models.JSONField(default=list, editable=False)
+    fit = models.CharField(
+        max_length=7,
+        choices=[
+            ("auto", "Layout default"),
+            ("contain", "Full image"),
+            ("cover", "Fill frame"),
+        ],
+        default="auto",
+    )
+    zoom = models.FloatField(default=1)
     alt = models.CharField(max_length=200)
     description = models.CharField(max_length=600, blank=True)
     category = models.CharField(max_length=60, blank=True)

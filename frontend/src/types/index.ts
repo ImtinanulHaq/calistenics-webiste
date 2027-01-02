@@ -1,4 +1,7 @@
 export type Asset = {
+  fit?: 'auto' | 'contain' | 'cover'
+  zoom?: number
+  placements?: string[]
   id: string
   file: string
   small: string
@@ -51,6 +54,7 @@ export type User = Person & {
   totp: boolean
 }
 export type Site = {
+  imageLimits?: { mb: number; mp: number }
   name: string
   tagline: string
   location: string

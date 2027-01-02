@@ -24,6 +24,17 @@ class Asset(s.ModelSerializer):
             return data
         return super().to_representation(instance)
 
+    zoom = s.FloatField(min_value=1, max_value=4, required=False)
+
+    def validate(self, attrs):
+        zoom = attrs.get("zoom", getattr(self.instance, "zoom", 1))
+        fit = attrs.get("fit", getattr(self.instance, "fit", "auto"))
+        if not 1 <= zoom <= 4 or (fit != "cover" and zoom != 1):
+            raise s.ValidationError(
+                {"zoom": "Choose Fill frame to zoom from 1× to 4×."}
+            )
+        return attrs
+
     x = s.IntegerField(min_value=0, max_value=100, required=False)
     y = s.IntegerField(min_value=0, max_value=100, required=False)
 
@@ -39,6 +50,8 @@ class Asset(s.ModelSerializer):
             "slot",
             "hidden",
             "status",
+            "fit",
+            "zoom",
             "x",
             "y",
         ]

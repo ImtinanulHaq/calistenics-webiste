@@ -503,7 +503,7 @@
 }
 .workspace .hub .libraryTile img {
   width: 100%;
-  aspect-ratio: 16/9;
+  aspect-ratio: var(--photo-hub);
   object-fit: cover;
   border-radius: 0.5rem;
   margin-bottom: 1rem;
@@ -692,7 +692,7 @@
   margin-bottom: 0;
 }
 .workspace .hub .tileMedia {
-  aspect-ratio: 16/9;
+  aspect-ratio: var(--photo-hub);
   border-radius: 0.55rem;
   overflow: hidden;
   margin-bottom: 0.85rem;

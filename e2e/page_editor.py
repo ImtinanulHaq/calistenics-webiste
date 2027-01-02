@@ -96,7 +96,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     str(
                         project
                         / (
-                            "e2e/catalogue.mjs"
+                            "e2e/framing.mjs"
+                            if "--framing" in sys.argv
+                            else "e2e/catalogue.mjs"
                             if "--catalogue" in sys.argv
                             else "e2e/importer.mjs"
                             if "--imports" in sys.argv

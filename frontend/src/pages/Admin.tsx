@@ -1,3 +1,5 @@
+import { placementFor } from '../components/placements'
+import { SelectedImage } from '../components/ImageFrame'
 import { MediaEditor, VideoSource, readFile } from '../components/MediaEditor'
 import { PageCopy } from '../components/PageCopy'
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
@@ -235,15 +237,14 @@ function Editor({
       <form onSubmit={submit} onChange={() => setDirty(true)}>
         {media ? (
           <>
-            <Photo asset={row as Asset} />
+            {row.file?.split('?')[0].endsWith('.mp4') && <Photo asset={row as Asset} />}
             {input('alt', 'Alternative text', 'text', true)}
             {input('description', 'Description', 'textarea')}
             {input('category', 'Category')}
-            {input('x', 'Horizontal focal point · 0–100', 'number')}
-            {input('y', 'Vertical focal point · 0–100', 'number')}
             {check('hidden', 'Hide from public pages')}
             <MediaEditor
               label="Upload or replace"
+              existing={row as Asset}
               block={block}
               library={setReplacement}
               required={!row.id}
@@ -511,6 +512,7 @@ function Editor({
               </>
             )}
             <MediaEditor
+              placement={placementFor(section + '/' + row.slug)}
               label={section === 'reels' ? 'Upload custom cover' : 'Upload image'}
               block={block}
               onAttach={async (id) => {
@@ -518,7 +520,15 @@ function Editor({
                 select(id)
               }}
             />
-            <Photo asset={assets.find((a) => a.id === image)} />
+            {pictures
+              .filter((a) => a.id === image)
+              .map((a) => (
+                <SelectedImage
+                  key={a.id}
+                  asset={a}
+                  placement={placementFor(section + '/' + row.slug)}
+                />
+              ))}
             <label>
               Find media
               <input value={filter} onChange={(e) => search(e.target.value)} />
@@ -555,6 +565,7 @@ function Editor({
             {section === 'shop' && (
               <MediaEditor
                 label="Upload another product image"
+                placement="product"
                 block={block}
                 onAttach={async (id) => {
                   await refresh()
@@ -577,6 +588,16 @@ function Editor({
                 ))}
               </select>
             </label>
+            {pictures
+              .filter((a) => extra.includes(a.id))
+              .map((a) => (
+                <SelectedImage
+                  extra
+                  key={a.id}
+                  asset={a}
+                  placement={placementFor(section + '/' + row.slug)}
+                />
+              ))}
             {labels && ordered.length > 1 && (
               <fieldset className="slideOrder">
                 <legend>Hero slide order</legend>

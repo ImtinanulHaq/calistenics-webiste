@@ -61,7 +61,7 @@ try {
       : "backend/seed_assets/9.jpg";
     await field.locator("[type=file]").setInputFiles(file);
     if (!video) {
-      await field.locator("select").selectOption("1");
+      await field.getByLabel("Display mode").selectOption("cover");
       await field.locator("[type=range]").first().fill("1.3");
     }
     await field
