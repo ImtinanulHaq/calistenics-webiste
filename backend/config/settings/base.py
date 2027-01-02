@@ -108,3 +108,4 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
 BREACH_CHECK = True
 AXES_LOCKOUT_CALLABLE = "apps.accounts.security.locked"
 CSRF_FAILURE_VIEW = "apps.accounts.security.denied"
+ADMIN_TRUST_DAYS = min(90, max(1, int(env("ADMIN_TRUST_DAYS", "30"))))

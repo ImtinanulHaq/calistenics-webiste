@@ -81,7 +81,12 @@ class Timeout:
 
     def __call__(self, r):
         if r.user.is_authenticated and r.user.staff:
-            if time.time() - r.session.get("start", 0) >= 28800:
+            from .devices import valid
+
+            device = r.session.get("admin_device")
+            if time.time() - r.session.get("start", 0) >= 28800 or (
+                device and not valid(r.user).filter(pk=device).exists()
+            ):
                 logout(r)
             elif time.time() - r.session.get("touch", 0) > 30:
                 r.session["touch"] = time.time()
@@ -210,3 +215,24 @@ def denied(request, reason=""):
     return JsonResponse(
         {"error": "Security check failed. Reload and retry."}, status=403
     )
+
+
+def browser_label(request):
+    agent = request.headers.get("User-Agent", "")
+    browser = next(
+        (
+            name
+            for name in ("Edge", "Edg", "Firefox", "Chrome", "Safari")
+            if name in agent
+        ),
+        "Browser",
+    )
+    os = next(
+        (
+            name
+            for name in ("Android", "iPhone", "iPad", "Windows", "Mac", "Linux")
+            if name in agent
+        ),
+        "device",
+    )
+    return f"{browser} · {os}"

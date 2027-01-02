@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib.auth import logout
 from django.utils.timezone import now
 
-from apps.accounts.security import digest
+from apps.accounts.security import browser_label, digest
 
 from .models import TrustedDevice
 
@@ -38,23 +38,6 @@ def recognized(request, user):
 def remember(request, response):
     user = request.user
     token = secrets.token_urlsafe(32)
-    agent = request.headers.get("User-Agent", "")
-    browser = next(
-        (
-            name
-            for name in ("Edge", "Edg", "Firefox", "Chrome", "Safari")
-            if name in agent
-        ),
-        "Browser",
-    )
-    os = next(
-        (
-            name
-            for name in ("Android", "iPhone", "iPad", "Windows", "Mac", "Linux")
-            if name in agent
-        ),
-        "device",
-    )
     TrustedDevice.objects.filter(owner=user).exclude(
         pk__in=valid(user).values("pk")
     ).delete()
@@ -62,7 +45,7 @@ def remember(request, response):
         owner=user,
         version=user.version,
         digest=digest("device:" + token),
-        label=f"{browser} · {os}",
+        label=browser_label(request),
         expires=now() + timedelta(seconds=AGE),
     )
     request.session["trusted_device"] = str(device.pk)

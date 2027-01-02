@@ -13,12 +13,14 @@ from rest_framework.exceptions import PermissionDenied, Throttled, ValidationErr
 
 from config.jobs import dispatch
 
+from . import devices
 from .models import Challenge, User
 from .security import audit, cipher, digest, ip, limit, password
 from .tasks import deliver
 
 
 class Input(serializers.Serializer):
+    remember = serializers.BooleanField(required=False)
     email = serializers.EmailField(max_length=254, required=False)
     password = serializers.CharField(
         trim_whitespace=False, max_length=128, required=False
@@ -57,7 +59,7 @@ def start(r, purpose, email, payload):
     return {"next": "verify-otp", "purpose": purpose}
 
 
-def signed_in(r, u):
+def signed_in(r, u, device=None):
     login(r, u, backend="django.contrib.auth.backends.ModelBackend")
     r.session["start"] = time.time()
     r.session["email_verified"] = True
@@ -65,6 +67,9 @@ def signed_in(r, u):
         r.session.set_expiry(30 * 86400)
     r.session.pop("pending", None)
     if u.staff:
+        r.session.pop("admin_device", None)
+        if device:
+            r.session["admin_device"] = device
         r.session.set_expiry(1800)
     audit(r, "login")
     return {"next": "account"}
@@ -160,7 +165,7 @@ def attempt(r, data, action):
             return {"next": "reset-password", "purpose": c.purpose}
         c.delete()
         if c.purpose == "totp":
-            return start(r, "staff", u.email, {"version": str(u.version)})
+            return start(r, "staff", u.email, c.payload)
         if c.purpose == "email":
             if (
                 u
@@ -178,6 +183,8 @@ def attempt(r, data, action):
                 )
             )
             return {"next": "account"}
+        if c.purpose == "staff" and c.payload.get("remember") is True:
+            return signed_in(r, u, devices.rotate(r, u, enroll=True))
         return signed_in(r, u)
 
 
@@ -231,14 +238,16 @@ def auth(r, action):
             return start(
                 r, "hub" if hub else "member", email, {"version": str(u.version)}
             )
+        device = devices.rotate(r, u)
+        if device:
+            return signed_in(r, u, device)
+        payload = {"version": str(u.version), "remember": d.get("remember", False)}
         if u.factor:
             Challenge.objects.filter(email=u.email, purpose="totp").delete()
-            c = Challenge.objects.create(
-                email=u.email, purpose="totp", payload={"version": str(u.version)}
-            )
+            c = Challenge.objects.create(email=u.email, purpose="totp", payload=payload)
             r.session["pending"] = str(c.pk)
             return {"next": "verify-otp", "purpose": "totp"}
-        return start(r, "staff", email, {"version": str(u.version)})
+        return start(r, "staff", email, payload)
     if action in ["verify", "finish", "resend"]:
         limit("verify-ip" + ip(r), 60, 900)
         return attempt(r, d, action)

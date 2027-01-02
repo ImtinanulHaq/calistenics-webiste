@@ -2,12 +2,19 @@ import { PageCopy } from '../components/PageCopy'
 import { useEffect, useState } from 'react'
 import { Contacts } from '../components/Directory'
 import { z } from 'zod'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, useSite } from '../services/api'
 import { ButtonLink, Photo, MapView } from '../components/Common'
 import type { User } from '../types'
 
+type AdminDevice = {
+  id: string
+  label: string
+  current: boolean
+  last_used: string
+  expires: string
+}
 type Result = { next?: string; purpose?: string; codes?: string[]; secret?: string }
 type Data = Record<string, string | boolean>
 type Me = User & { events: { title: string; id: string }[] }
@@ -66,12 +73,18 @@ export default function Member({ page }: { page: string }) {
     [busy, wait] = useState(false)
   const [secret, setSecret] = useState(''),
     [codes, setCodes] = useState<string[]>([])
+  const [alreadySignedIn] = useState(!!user && user.role !== 'member')
   const [count, tick] = useState(60)
   const purpose = sessionStorage.getItem('purpose')
   const totp = purpose === 'totp'
   const account = page === 'account',
     contact = page === 'contact',
     verify = page === 'verify-otp'
+  const devices = useQuery({
+    queryKey: ['me', user?.id, 'admin-devices'],
+    queryFn: () => api<{ devices: AdminDevice[] }>('auth/devices', {}),
+    enabled: account && !!user && user.role !== 'member',
+  })
   const { data: me } = useQuery({
     queryKey: ['me', user?.id],
     queryFn: () => api<Me>('me'),
@@ -206,6 +219,7 @@ export default function Member({ page }: { page: string }) {
     </>
   )
   const story = items.find((i) => i.kind === 'pages' && i.slug === page)
+  if (page === 'login' && alreadySignedIn && user) return <Navigate replace to="/admin" />
   if (account)
     return (
       <section className="wrap page">
@@ -258,6 +272,59 @@ export default function Member({ page }: { page: string }) {
               </div>
               <div>
                 <h2>Security</h2>
+                {user.role !== 'member' && (
+                  <section className="panel">
+                    <h3>Trusted admin devices</h3>
+                    {devices.isLoading && <p>Checking devices…</p>}
+                    {devices.isError && (
+                      <button className="action" onClick={() => devices.refetch()}>
+                        Retry loading devices
+                      </button>
+                    )}
+                    {devices.data && !devices.data.devices.some((d) => d.current) && (
+                      <p>This device is not remembered.</p>
+                    )}
+                    {devices.data?.devices.map((d) => (
+                      <div key={d.id}>
+                        <strong>
+                          {d.label}
+                          {d.current ? ' · This device' : ''}
+                        </strong>
+                        <p>
+                          Last sign-in · {new Date(d.last_used).toLocaleString()}
+                          <br />
+                          Trust expires · {new Date(d.expires).toLocaleString()}
+                        </p>
+                        <button
+                          className="action"
+                          disabled={busy}
+                          onClick={() => {
+                            if (confirm('Revoke this device and end its trusted sessions?'))
+                              void run('forget', { id: d.id })
+                          }}
+                        >
+                          Revoke device
+                        </button>
+                      </div>
+                    ))}
+                    {!!devices.data?.devices.length && (
+                      <button
+                        className="action"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              'End all trusted admin sessions and require verification again?',
+                            )
+                          )
+                            void run('forget-all')
+                        }}
+                      >
+                        Revoke all trusted devices
+                      </button>
+                    )}
+                  </section>
+                )}
                 {user.role !== 'member' &&
                   (user.totp ? (
                     <p>Authenticator enabled.</p>
@@ -366,7 +433,17 @@ export default function Member({ page }: { page: string }) {
                 {honeypot}
 
                 {!verify && page !== 'reset-password' && email}
-                {page === 'login' && pwd}
+                {page === 'login' && (
+                  <>
+                    {pwd}
+                    <label>
+                      <input type="checkbox" name="remember" /> Remember This Device
+                    </label>
+                    <small>
+                      Keep me signed in on this device and skip OTP verification on future logins.
+                    </small>
+                  </>
+                )}
                 {verify && <Otp totp={totp} />}
                 {page === 'reset-password' && nextPwd}
               </>,
@@ -374,8 +451,8 @@ export default function Member({ page }: { page: string }) {
             )}
         {page === 'login' && (
           <p>
-            Sign in with your password and an email code. On a shared device, sign out before
-            leaving.
+            Only remember a private device. Admin sessions still expire. Signing out keeps device
+            trust until you revoke it or it expires.
           </p>
         )}
         {verify && (

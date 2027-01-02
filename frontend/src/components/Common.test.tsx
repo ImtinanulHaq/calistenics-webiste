@@ -48,6 +48,10 @@ function show(path: string, app = true) {
 test('direct sign in has no public registration link', () => {
   show('/account', false)
   expect(screen.getByLabelText('Email')).toBeTruthy()
+  const remember = screen.getByLabelText('Remember This Device') as HTMLInputElement
+  expect(remember.checked).toBe(false)
+  fireEvent.click(remember)
+  expect(remember.checked).toBe(true)
   expect(screen.queryByText('Create account')).toBeNull()
 })
 test('visitors cannot load the dashboard', async () => {

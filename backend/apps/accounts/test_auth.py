@@ -175,3 +175,152 @@ def test_breach_guard(settings):
         get.side_effect = TimeoutError
         with pytest.raises(Unavailable):
             password(value)
+
+
+def device_post(client, action, **data):
+    return client.post(f"/api/v1/auth/{action}/", data, format="json")
+
+
+def device_login(client, user, remember=False):
+    cache.clear()
+    return device_post(
+        client,
+        "login",
+        email=user.email,
+        password="test-only-long-passphrase",
+        remember=remember,
+    )
+
+
+def enroll_device(client, user):
+    assert device_login(client, user, True).data["purpose"] == "staff"
+    return device_post(client, "verify", code=code())
+
+
+def test_device_opt_in_and_rotation(settings):
+    from .devices import cookie
+    from .models import AdminDevice
+
+    user = account("owner")
+    client = APIClient()
+    name = cookie(user)
+    assert device_login(client, user).data["purpose"] == "staff"
+    device_post(client, "verify", code=code(), remember=True)
+    assert name not in client.cookies and not AdminDevice.objects.exists()
+    device_post(client, "logout")
+    assert device_login(client, user, True).data["purpose"] == "staff"
+    assert device_post(client, "verify", code="bad").status_code == 400
+    assert not AdminDevice.objects.exists()
+    settings.SESSION_COOKIE_SECURE = True
+    result = device_post(client, "verify", code=code())
+    trusted = result.cookies[name]
+    assert trusted["httponly"] and trusted["secure"] and trusted["samesite"] == "Strict"
+    assert (
+        trusted["path"] == "/api/v1/auth/" and 0 < int(trusted["max-age"]) <= 30 * 86400
+    )
+    expiry = AdminDevice.objects.get().expires
+    assert trusted.value != AdminDevice.objects.get().digest
+    assert device_post(client, "devices").data["devices"][0]["current"]
+    device_post(client, "logout")
+    assert device_post(client, "devices").status_code == 403
+    count = len(mail.outbox)
+    assert device_login(client, user).data["next"] == "account"
+    assert client.cookies[name].value != trusted.value and len(mail.outbox) == count
+    assert AdminDevice.objects.get().expires == expiry
+    client.cookies.pop("sessionid")
+    assert device_login(client, user).data["next"] == "account"
+    replay = APIClient()
+    replay.cookies[name] = trusted.value
+    assert device_login(replay, user).data["purpose"] == "staff"
+    assert device_login(APIClient(), user).data["purpose"] == "staff"
+
+
+@pytest.mark.parametrize("event", ["expiry", "password", "suspend", "role", "version"])
+def test_device_invalidation(event):
+    from .models import AdminDevice
+
+    user = account("admin")
+    client = APIClient()
+    enroll_device(client, user)
+    if event == "expiry":
+        AdminDevice.objects.update(expires=now() - timedelta(seconds=1))
+    elif event == "password":
+        user.set_password("test-only-long-passphrase")
+        user.save()
+    elif event == "suspend":
+        user.active = False
+        user.save()
+    elif event == "role":
+        user.role = "member"
+        user.save()
+    else:
+        user.revoke()
+    assert device_post(client, "devices").status_code == 403
+    result = device_login(client, user)
+    if event == "suspend":
+        assert result.status_code == 400
+    else:
+        assert result.data["purpose"] == ("member" if event == "role" else "staff")
+
+
+def test_device_revocation():
+    user = account("editor")
+    first, second = APIClient(), APIClient()
+    enroll_device(first, user)
+    enroll_device(second, user)
+    rows = device_post(first, "devices").json()["devices"]
+    assert len(rows) == 2 and all("digest" not in row for row in rows)
+    other = next(row for row in rows if not row["current"])
+    assert device_post(first, "forget", id=other["id"]).status_code == 200
+    assert device_post(second, "devices").status_code == 403
+    enroll_device(second, user)
+    assert device_post(first, "forget-all").data["next"] == "login"
+    for client in first, second:
+        assert device_post(client, "devices").status_code == 403
+        assert device_login(client, user).data["purpose"] == "staff"
+
+
+def test_member_no_admin_trust():
+    from .models import AdminDevice
+
+    user = account()
+    client = APIClient()
+    assert device_login(client, user, True).data["purpose"] == "member"
+    device_post(client, "verify", code=code())
+    assert not AdminDevice.objects.exists()
+    assert client.get("/api/v1/admin/media/").status_code == 403
+    for action in ("devices", "forget", "forget-all"):
+        assert device_post(client, action).status_code == 403
+
+
+def test_admin_trust_separate_accounts_and_hub():
+    from .devices import cookie
+    from .models import AdminDevice
+
+    client = APIClient()
+    user = account("admin")
+    other = User(email="second@example.test", name="Second", role="admin")
+    other.set_password("test-only-long-passphrase")
+    other.save()
+    enroll_device(client, user)
+    token = client.cookies[cookie(user)].value
+    device = AdminDevice.objects.get()
+    device_post(client, "logout")
+    client.cookies[cookie(other)] = token
+    assert device_login(client, other).data["purpose"] == "staff"
+    device_post(client, "verify", code=code())
+    assert device_post(client, "devices").data["devices"] == []
+    device_post(client, "forget", id=str(device.pk))
+    assert AdminDevice.objects.filter(pk=device.pk).exists()
+    assert (
+        client.post(
+            "/api/v1/hub/auth/login/",
+            {"email": user.email, "password": "test-only-long-passphrase"},
+            format="json",
+        ).status_code
+        == 400
+    )
+    assert (
+        device_post(client, "login", email=user.email, password="wrong").status_code
+        == 400
+    )
